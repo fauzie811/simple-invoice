@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-11-30T14:42:34.169Z",
+        "reason": "Claude decided: Apps Script HTML->PDF conversion (Utilities.newBlob(html).getAs('application/pdf')) cannot load web fonts; Pdf.html needs a standard system font"
+      }
+    ]
+  }
+}

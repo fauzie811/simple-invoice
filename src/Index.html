@@ -1,0 +1,322 @@
+<!doctype html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+<style>
+  main.container { padding-top: 1rem; }
+  .row { display: flex; gap: .75rem; align-items: end; flex-wrap: wrap; }
+  .row > * { flex: 1; margin-bottom: 0; }
+  .row > .shrink { flex: 0 0 auto; }
+  .num { text-align: right; white-space: nowrap; }
+  tr.click { cursor: pointer; }
+  .badge { padding: .1rem .5rem; border-radius: 1rem; font-size: .8rem; color: #fff; }
+  .Draft { background: #6b7280; } .Sent { background: #2563eb; } .Overdue { background: #dc2626; }
+  .Paid { background: #16a34a; } .Void { background: #111827; }
+  #msg { position: fixed; bottom: 1rem; right: 1rem; max-width: 24rem; z-index: 10; }
+  #msg:empty { display: none; }
+  table.items input { margin-bottom: 0; }
+  .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  .actions > * { width: auto; margin-bottom: 0; }
+  .pre { white-space: pre-line; }
+</style>
+</head>
+<body>
+<main class="container" id="app" aria-busy="true"></main>
+<article id="msg" role="status"></article>
+
+<dialog id="custDlg">
+  <article>
+    <h3 id="custTitle">Customer</h3>
+    <form id="custForm">
+      <input type="hidden" name="id">
+      <label>Name <input name="name" required></label>
+      <label>Email <input name="email" type="email"></label>
+      <label>Address <textarea name="address" rows="3"></textarea></label>
+      <footer class="actions">
+        <button type="button" class="secondary" onclick="custDlg.close()">Cancel</button>
+        <button type="submit">Save customer</button>
+      </footer>
+    </form>
+  </article>
+</dialog>
+
+<script>
+const $app = document.getElementById('app');
+const state = { boot: null, invoices: [], filter: 'All', search: '' };
+
+const api = (fn, ...args) => new Promise((resolve, reject) =>
+  google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args));
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const idr = (n) => 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0));
+const badge = (s) => `<span class="badge ${esc(s)}">${esc(s)}</span>`;
+const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + Number(n)); return x.toISOString().slice(0, 10); };
+
+function flash(text, isError) {
+  const m = document.getElementById('msg');
+  m.textContent = text;
+  m.style.color = isError ? '#dc2626' : '';
+  clearTimeout(flash.t);
+  flash.t = setTimeout(() => (m.textContent = ''), isError ? 8000 : 3000);
+}
+
+/** Runs a server call with the page marked busy; surfaces errors. */
+async function run(fn, ...args) {
+  $app.setAttribute('aria-busy', 'true');
+  document.querySelectorAll('button').forEach((b) => (b.disabled = true));
+  try {
+    return await api(fn, ...args);
+  } catch (e) {
+    flash(e.message || String(e), true);
+    throw e;
+  } finally {
+    $app.removeAttribute('aria-busy');
+    document.querySelectorAll('button').forEach((b) => (b.disabled = false));
+  }
+}
+
+// ---------- list ----------
+
+async function showList() {
+  state.invoices = await run('listInvoices');
+  renderList();
+}
+
+function renderList() {
+  const q = state.search.toLowerCase();
+  const rows = state.invoices.filter((i) =>
+    (state.filter === 'All' || i.displayStatus === state.filter) &&
+    (!q || String(i.customerName).toLowerCase().includes(q) || String(i.number).toLowerCase().includes(q)));
+  const statuses = ['All', 'Draft', 'Sent', 'Overdue', 'Paid', 'Void'];
+  $app.innerHTML = `
+    <div class="row">
+      <h2 style="margin:0">Invoices</h2>
+      <button class="shrink" onclick="showForm()">+ New invoice</button>
+    </div>
+    <div class="row" style="margin:1rem 0">
+      <select id="f" aria-label="Status filter">${statuses.map((s) => `<option ${s === state.filter ? 'selected' : ''}>${s}</option>`).join('')}</select>
+      <input id="q" type="search" placeholder="Search customer or number" value="${esc(state.search)}">
+    </div>
+    <table>
+      <thead><tr><th>Number</th><th>Customer</th><th>Issued</th><th>Due</th><th class="num">Total</th><th>Status</th></tr></thead>
+      <tbody>${rows.map((i) => `
+        <tr class="click" tabindex="0" data-n="${esc(i.number)}">
+          <td>${esc(i.number)}</td><td>${esc(i.customerName)}</td><td>${esc(i.issueDate)}</td><td>${esc(i.dueDate)}</td>
+          <td class="num">${idr(i.total)}</td><td>${badge(i.displayStatus)}</td>
+        </tr>`).join('') || '<tr><td colspan="6">No invoices.</td></tr>'}</tbody>
+    </table>`;
+  document.getElementById('f').onchange = (e) => { state.filter = e.target.value; renderList(); };
+  const qEl = document.getElementById('q');
+  qEl.oninput = (e) => { state.search = e.target.value; renderList(); document.getElementById('q').focus(); };
+  $app.querySelectorAll('tr.click').forEach((tr) => {
+    tr.onclick = () => showDetail(tr.dataset.n);
+    tr.onkeydown = (e) => e.key === 'Enter' && showDetail(tr.dataset.n);
+  });
+}
+
+// ---------- form ----------
+
+async function showForm(number) {
+  const b = state.boot;
+  let inv = { customerId: '', issueDate: b.today, dueDate: addDays(b.today, b.termDays), taxPct: b.taxPct, notes: '' };
+  let items = [{ description: '', qty: 1, unitPrice: 0 }];
+  if (number) ({ invoice: inv, items } = await run('getInvoice', number));
+
+  $app.innerHTML = `
+    <h2>${number ? 'Edit ' + esc(number) : 'New invoice'}</h2>
+    <form id="invForm">
+      <div class="row">
+        <label>Customer <select name="customerId" required></select></label>
+        <button type="button" class="secondary shrink" onclick="openCustomer()">+ New</button>
+        <button type="button" class="secondary shrink" onclick="openCustomer(invForm.customerId.value)">Edit</button>
+      </div>
+      <div class="row" style="margin-top:1rem">
+        <label>Issue date <input type="date" name="issueDate" required value="${esc(inv.issueDate)}"></label>
+        <label>Due date <input type="date" name="dueDate" required value="${esc(inv.dueDate)}"></label>
+        <label>Tax % <input type="number" name="taxPct" min="0" max="100" step="any" required value="${esc(inv.taxPct)}"></label>
+      </div>
+      <table class="items" style="margin-top:1rem">
+        <thead><tr><th>Description</th><th style="width:7rem">Qty</th><th style="width:11rem">Unit price (Rp)</th><th class="num" style="width:10rem">Amount</th><th style="width:3rem"></th></tr></thead>
+        <tbody id="lines"></tbody>
+      </table>
+      <button type="button" class="secondary outline" onclick="addLine()">+ Add line</button>
+      <table style="max-width:22rem;margin-left:auto">
+        <tr><td>Subtotal</td><td class="num" id="sub"></td></tr>
+        <tr><td>Tax</td><td class="num" id="tax"></td></tr>
+        <tr><th>Total</th><th class="num" id="tot"></th></tr>
+      </table>
+      <label>Notes <textarea name="notes" rows="2">${esc(inv.notes)}</textarea></label>
+      <div class="actions">
+        <button type="button" class="secondary" onclick="${number ? `showDetail('${esc(number)}')` : 'showList()'}">Cancel</button>
+        <button type="submit">Save draft</button>
+      </div>
+    </form>`;
+
+  fillCustomers(inv.customerId);
+  items.forEach(addLine);
+  const f = document.getElementById('invForm');
+  let dueTouched = !!number;
+  f.dueDate.oninput = () => (dueTouched = true);
+  f.issueDate.oninput = () => { if (!dueTouched && f.issueDate.value) f.dueDate.value = addDays(f.issueDate.value, b.termDays); };
+  f.oninput = recalc;
+  recalc();
+
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const payload = {
+      number: number || '',
+      customerId: f.customerId.value,
+      issueDate: f.issueDate.value,
+      dueDate: f.dueDate.value,
+      taxPct: Number(f.taxPct.value),
+      notes: f.notes.value,
+      items: readLines(),
+    };
+    const saved = await run('saveInvoice', payload);
+    flash('Saved ' + saved);
+    showDetail(saved);
+  };
+}
+
+function fillCustomers(selectedId) {
+  const sel = document.querySelector('[name=customerId]');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">— choose —</option>' + state.boot.customers
+    .map((c) => `<option value="${esc(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+}
+
+function addLine(it = { description: '', qty: 1, unitPrice: 0 }) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input class="d" required aria-label="Description" value="${esc(it.description)}"></td>
+    <td><input class="q" type="number" min="0" step="any" required aria-label="Quantity" value="${esc(it.qty)}"></td>
+    <td><input class="p" type="number" min="0" step="1" required aria-label="Unit price" value="${esc(it.unitPrice)}"></td>
+    <td class="num a"></td>
+    <td><button type="button" class="secondary outline" aria-label="Remove line">×</button></td>`;
+  tr.querySelector('button').onclick = () => { tr.remove(); recalc(); };
+  document.getElementById('lines').appendChild(tr);
+  recalc();
+}
+
+function readLines() {
+  return [...document.querySelectorAll('#lines tr')].map((tr) => ({
+    description: tr.querySelector('.d').value,
+    qty: Number(tr.querySelector('.q').value),
+    unitPrice: Number(tr.querySelector('.p').value),
+  }));
+}
+
+/** Display-only preview; the server recomputes totals on save. */
+function recalc() {
+  const f = document.getElementById('invForm');
+  if (!f) return;
+  let sub = 0;
+  document.querySelectorAll('#lines tr').forEach((tr) => {
+    const amt = Math.round(Number(tr.querySelector('.q').value) * Number(tr.querySelector('.p').value)) || 0;
+    tr.querySelector('.a').textContent = idr(amt);
+    sub += amt;
+  });
+  const tax = Math.round(sub * Number(f.taxPct.value || 0) / 100);
+  document.getElementById('sub').textContent = idr(sub);
+  document.getElementById('tax').textContent = idr(tax);
+  document.getElementById('tot').textContent = idr(sub + tax);
+}
+
+// ---------- customers ----------
+
+const custForm = document.getElementById('custForm');
+
+function openCustomer(id) {
+  const c = (id && state.boot.customers.find((x) => x.id === id)) || { id: '', name: '', email: '', address: '' };
+  if (id && !c.id) return flash('Choose a customer to edit.', true);
+  document.getElementById('custTitle').textContent = c.id ? 'Edit customer' : 'New customer';
+  ['id', 'name', 'email', 'address'].forEach((k) => (custForm[k].value = c[k] || ''));
+  custDlg.showModal();
+}
+
+custForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const c = await run('saveCustomer', Object.fromEntries(new FormData(custForm)));
+  const list = state.boot.customers;
+  const i = list.findIndex((x) => x.id === c.id);
+  i >= 0 ? (list[i] = c) : list.push(c);
+  custDlg.close();
+  fillCustomers(c.id);
+  flash('Customer saved');
+};
+
+// ---------- detail ----------
+
+async function showDetail(number) {
+  const { invoice: inv, items } = await run('getInvoice', number);
+  renderDetail(inv, items);
+}
+
+function renderDetail(inv, items) {
+  const s = inv.status; // stored status drives which actions are allowed
+  const n = esc(inv.number);
+  const btn = (label, onclick, cls = '') => `<button class="${cls}" onclick="${onclick}">${label}</button>`;
+  const actions = [
+    btn('← Back', 'showList()', 'secondary outline'),
+    s === 'Draft' && btn('Edit', `showForm('${n}')`, 'secondary'),
+    btn('PDF', `doPdf('${n}')`, 'secondary'),
+    (s === 'Draft' || s === 'Sent') && btn(s === 'Draft' ? 'Send' : 'Re-send', `doSend('${n}', ${s === 'Sent'})`),
+    (s === 'Draft' || s === 'Sent') && `<input type="date" id="paidDate" value="${esc(state.boot.today)}" aria-label="Paid date">` + btn('Mark paid', `doAction('markPaid', '${n}', paidDate.value)`),
+    s === 'Paid' && btn('Mark unpaid', `doAction('markUnpaid', '${n}')`, 'secondary'),
+    (s === 'Draft' || s === 'Sent') && btn('Void', `doVoid('${n}')`, 'contrast outline'),
+  ].filter(Boolean).join('');
+
+  $app.innerHTML = `
+    <div class="actions">${actions}</div>
+    <article style="margin-top:1rem">
+      <header class="row">
+        <div><h2 style="margin:0">${n}</h2> ${badge(inv.displayStatus)}</div>
+        <div class="num">Issued ${esc(inv.issueDate)}<br>Due ${esc(inv.dueDate)}${inv.paidDate ? '<br>Paid ' + esc(inv.paidDate) : ''}</div>
+      </header>
+      <strong>${esc(inv.customerName)}</strong><br>
+      <span class="pre">${esc(inv.customerAddress)}</span><br>${esc(inv.customerEmail)}
+      <table style="margin-top:1rem">
+        <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>
+        <tbody>${items.map((it) => `<tr><td>${esc(it.description)}</td><td class="num">${esc(it.qty)}</td><td class="num">${idr(it.unitPrice)}</td><td class="num">${idr(it.amount)}</td></tr>`).join('')}</tbody>
+        <tfoot>
+          <tr><td colspan="3">Subtotal</td><td class="num">${idr(inv.subtotal)}</td></tr>
+          <tr><td colspan="3">Tax (${esc(inv.taxPct)}%)</td><td class="num">${idr(inv.tax)}</td></tr>
+          <tr><th colspan="3">Total</th><th class="num">${idr(inv.total)}</th></tr>
+        </tfoot>
+      </table>
+      ${inv.notes ? `<p class="pre"><small>${esc(inv.notes)}</small></p>` : ''}
+      <footer><small>${inv.sentAt ? 'Sent ' + esc(inv.sentAt) : 'Not sent'}${inv.lastSentAt && inv.lastSentAt !== inv.sentAt ? ' · last re-sent ' + esc(inv.lastSentAt) : ''}</small></footer>
+    </article>`;
+}
+
+async function doPdf(number) {
+  const url = await run('generatePdf', number);
+  window.open(url, '_blank');
+  flash('PDF generated');
+}
+
+async function doSend(number, resend) {
+  if (!confirm(`${resend ? 'Re-send' : 'Send'} ${number} by email?`)) return;
+  await run('sendInvoice', number);
+  flash('Email sent');
+  showDetail(number);
+}
+
+async function doVoid(number) {
+  if (!confirm(`Void ${number}? It stays in the list but can no longer be sent or paid.`)) return;
+  doAction('voidInvoice', number);
+}
+
+async function doAction(fn, number, ...args) {
+  await run(fn, number, ...args);
+  showDetail(number);
+}
+
+// ---------- boot ----------
+
+run('getBootstrap').then((b) => { state.boot = b; showList(); });
+</script>
+</body>
+</html>

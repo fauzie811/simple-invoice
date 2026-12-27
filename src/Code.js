@@ -1,0 +1,373 @@
+// Server side: web app entry, sheet storage, invoice actions.
+// Depends on calc.js (computeTotals, nextInvoiceNumber, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate).
+
+const SHEETS = {
+  Settings: ['key', 'value'],
+  Customers: ['id', 'name', 'email', 'address'],
+  Invoices: [
+    'number', 'customerId', 'customerName', 'customerEmail', 'customerAddress',
+    'issueDate', 'dueDate', 'taxPct', 'subtotal', 'tax', 'total', 'status', 'notes',
+    'sentAt', 'lastSentAt', 'paidDate', 'pdfFileId', 'createdAt',
+  ],
+  InvoiceItems: ['invoiceNumber', 'description', 'qty', 'unitPrice', 'amount'],
+};
+
+// Columns kept as plain text so Sheets doesn't turn them into Date objects.
+const TEXT_COLS = {
+  Invoices: ['number', 'issueDate', 'dueDate', 'sentAt', 'lastSentAt', 'paidDate', 'createdAt'],
+  InvoiceItems: ['invoiceNumber'],
+  Customers: ['id'],
+};
+
+const DEFAULT_SETTINGS = [
+  ['companyName', 'Your Company'],
+  ['companyAddress', 'Street, City'],
+  ['companyEmail', ''],
+  ['bankDetails', 'Bank XYZ 1234567890 a.n. Your Company'],
+  ['logoFileId', ''],
+  ['taxPct', 11],
+  ['termDays', 14],
+  ['emailSubject', 'Invoice {{number}} from {{company}}'],
+  ['emailBody', 'Hi {{customer}},\n\nPlease find attached invoice {{number}} for {{total}}, due {{due}}.\n\nThank you,\n{{company}}'],
+  ['emailCc', ''],
+];
+
+// ---------- web app ----------
+
+function doGet() {
+  setup();
+  return HtmlService.createTemplateFromFile('Index')
+    .evaluate()
+    .setTitle('Invoices')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** Idempotent: creates missing sheets, headers and default settings. */
+function setup() {
+  const ss = SpreadsheetApp.getActive();
+  Object.keys(SHEETS).forEach((name) => {
+    if (ss.getSheetByName(name)) return;
+    const sh = ss.insertSheet(name);
+    const headers = SHEETS[name];
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    (TEXT_COLS[name] || []).forEach((col) => sh.getRange(1, headers.indexOf(col) + 1, sh.getMaxRows()).setNumberFormat('@'));
+    if (name === 'Settings') sh.getRange(2, 1, DEFAULT_SETTINGS.length, 2).setValues(DEFAULT_SETTINGS);
+  });
+  const blank = ss.getSheetByName('Sheet1');
+  if (blank && ss.getSheets().length > 1 && blank.getLastRow() === 0) ss.deleteSheet(blank);
+}
+
+// ---------- storage helpers ----------
+
+function sheet_(name) {
+  return SpreadsheetApp.getActive().getSheetByName(name);
+}
+
+// ponytail: full-sheet reads on every call; fine for a few thousand invoices, add caching/indexing beyond that.
+function readAll_(name) {
+  const headers = SHEETS[name];
+  const sh = sheet_(name);
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  const tz = Session.getScriptTimeZone();
+  return sh.getRange(2, 1, last - 1, headers.length).getValues().map((row, i) => {
+    const o = { _row: i + 2 };
+    headers.forEach((h, j) => {
+      const v = row[j];
+      o[h] = v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : v;
+    });
+    return o;
+  });
+}
+
+function toRow_(name, obj) {
+  return SHEETS[name].map((h) => (obj[h] === undefined || obj[h] === null ? '' : obj[h]));
+}
+
+function writeRow_(name, obj) {
+  const sh = sheet_(name);
+  const row = obj._row || nextRows_(sh, 1);
+  sh.getRange(row, 1, 1, SHEETS[name].length).setValues([toRow_(name, obj)]);
+  obj._row = row;
+}
+
+/** First free row with room for n rows; grows the sheet (new rows inherit column formats). */
+function nextRows_(sh, n) {
+  const start = sh.getLastRow() + 1;
+  const missing = start + n - 1 - sh.getMaxRows();
+  if (missing > 0) sh.insertRowsAfter(sh.getMaxRows(), missing);
+  return start;
+}
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function today_() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+
+function now_() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+}
+
+function settings_() {
+  const s = {};
+  readAll_('Settings').forEach((r) => (s[r.key] = r.value));
+  return s;
+}
+
+function findInvoice_(number) {
+  const inv = readAll_('Invoices').find((r) => String(r.number) === String(number));
+  if (!inv) throw new Error('Invoice not found: ' + number);
+  return inv;
+}
+
+function findCustomer_(id) {
+  const c = readAll_('Customers').find((r) => String(r.id) === String(id));
+  if (!c) throw new Error('Customer not found.');
+  return c;
+}
+
+function itemsOf_(number) {
+  return readAll_('InvoiceItems').filter((r) => String(r.invoiceNumber) === String(number));
+}
+
+/** Customer details are live while Draft, frozen once the invoice leaves Draft. */
+function snapshotCustomer_(inv) {
+  const c = findCustomer_(inv.customerId);
+  inv.customerName = c.name;
+  inv.customerEmail = c.email;
+  inv.customerAddress = c.address;
+}
+
+function publicInvoice_(inv) {
+  const out = Object.assign({}, inv);
+  delete out._row;
+  out.displayStatus = effectiveStatus(inv.status, inv.dueDate, today_());
+  return out;
+}
+
+// ---------- API: called from the client via google.script.run ----------
+
+function getBootstrap() {
+  const s = settings_();
+  return {
+    today: today_(),
+    taxPct: Number(s.taxPct) || 0,
+    termDays: Number(s.termDays) || 0,
+    customers: listCustomers(),
+  };
+}
+
+function listCustomers() {
+  return readAll_('Customers').map(({ _row, ...c }) => c);
+}
+
+function saveCustomer(c) {
+  const name = String(c.name || '').trim();
+  const email = String(c.email || '').trim();
+  if (!name) throw new Error('Customer name is required.');
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Customer email looks invalid.');
+  return withLock_(() => {
+    const existing = c.id ? findCustomer_(c.id) : { id: Utilities.getUuid().slice(0, 8) };
+    const row = Object.assign(existing, { name, email, address: String(c.address || '').trim() });
+    writeRow_('Customers', row);
+    delete row._row;
+    return row;
+  });
+}
+
+function listInvoices() {
+  const today = today_();
+  return readAll_('Invoices')
+    .map((inv) => ({
+      number: inv.number,
+      customerName: inv.customerName,
+      issueDate: inv.issueDate,
+      dueDate: inv.dueDate,
+      total: inv.total,
+      displayStatus: effectiveStatus(inv.status, inv.dueDate, today),
+    }))
+    .reverse();
+}
+
+function getInvoice(number) {
+  const inv = findInvoice_(number);
+  if (inv.status === 'Draft') snapshotCustomer_(inv);
+  return {
+    invoice: publicInvoice_(inv),
+    items: itemsOf_(number).map(({ _row, invoiceNumber, ...it }) => it),
+  };
+}
+
+/** Create (no number) or update a Draft. Totals are always recomputed here. */
+function saveInvoice(p) {
+  validateDates(p.issueDate, p.dueDate);
+  const totals = computeTotals(p.items, p.taxPct);
+  return withLock_(() => {
+    let inv;
+    if (p.number) {
+      inv = findInvoice_(p.number);
+      if (inv.status !== 'Draft') throw new Error('Only Draft invoices can be edited.');
+    } else {
+      const numbers = readAll_('Invoices').map((r) => r.number);
+      inv = {
+        number: nextInvoiceNumber(numbers, p.issueDate.slice(0, 4)),
+        status: 'Draft',
+        createdAt: now_(),
+      };
+    }
+    Object.assign(inv, {
+      customerId: p.customerId,
+      issueDate: p.issueDate,
+      dueDate: p.dueDate,
+      notes: String(p.notes || ''),
+      taxPct: totals.taxPct,
+      subtotal: totals.subtotal,
+      tax: totals.tax,
+      total: totals.total,
+    });
+    snapshotCustomer_(inv);
+    writeRow_('Invoices', inv);
+    replaceItems_(inv.number, totals.lines);
+    return inv.number;
+  });
+}
+
+function replaceItems_(number, lines) {
+  const sh = sheet_('InvoiceItems');
+  // Delete bottom-up so row indexes stay valid.
+  itemsOf_(number).map((r) => r._row).sort((a, b) => b - a).forEach((row) => sh.deleteRow(row));
+  const rows = lines.map((l) => toRow_('InvoiceItems', Object.assign({ invoiceNumber: number }, l)));
+  sh.getRange(nextRows_(sh, rows.length), 1, rows.length, rows[0].length).setValues(rows);
+}
+
+function generatePdf(number) {
+  return withLock_(() => {
+    const inv = findInvoice_(number);
+    if (inv.status === 'Draft') {
+      snapshotCustomer_(inv);
+      writeRow_('Invoices', inv);
+    }
+    return buildPdf_(inv).getUrl();
+  });
+}
+
+/** Renders the PDF to Invoices/<year>/, trashing the previous copy. Caller writes nothing else. */
+function buildPdf_(inv) {
+  const s = settings_();
+  const t = HtmlService.createTemplateFromFile('Pdf');
+  t.inv = inv;
+  t.items = itemsOf_(inv.number);
+  t.s = s;
+  t.fmt = formatIDR;
+  t.logo = logoDataUri_(s.logoFileId);
+  const blob = Utilities.newBlob(t.evaluate().getContent(), 'text/html', inv.number + '.html')
+    .getAs('application/pdf')
+    .setName(inv.number + '.pdf');
+
+  if (inv.pdfFileId) {
+    try {
+      DriveApp.getFileById(inv.pdfFileId).setTrashed(true);
+    } catch (e) {
+      // Old file already gone; nothing to clean up.
+    }
+  }
+  const file = folder_(['Invoices', String(inv.issueDate).slice(0, 4)]).createFile(blob);
+  inv.pdfFileId = file.getId();
+  writeRow_('Invoices', inv);
+  return file;
+}
+
+function logoDataUri_(fileId) {
+  if (!fileId) return '';
+  const blob = DriveApp.getFileById(String(fileId)).getBlob();
+  return 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes());
+}
+
+function folder_(path) {
+  return path.reduce((parent, name) => {
+    const it = parent.getFoldersByName(name);
+    return it.hasNext() ? it.next() : parent.createFolder(name);
+  }, DriveApp.getRootFolder());
+}
+
+function sendInvoice(number) {
+  return withLock_(() => {
+    const inv = findInvoice_(number);
+    if (inv.status !== 'Draft' && inv.status !== 'Sent') throw new Error(`Cannot send a ${inv.status} invoice.`);
+    if (inv.status === 'Draft') snapshotCustomer_(inv);
+    if (!inv.customerEmail) throw new Error('Customer has no email address.');
+
+    const s = settings_();
+    const pdf = buildPdf_(inv);
+    const vars = {
+      number: inv.number,
+      total: formatIDR(inv.total),
+      due: inv.dueDate,
+      customer: inv.customerName,
+      company: s.companyName,
+    };
+    MailApp.sendEmail({
+      to: inv.customerEmail,
+      cc: s.emailCc || undefined,
+      subject: fillTemplate(s.emailSubject, vars),
+      body: fillTemplate(s.emailBody, vars),
+      name: s.companyName || undefined,
+      attachments: [pdf.getBlob()],
+    });
+
+    const ts = now_();
+    if (inv.status === 'Draft') {
+      inv.status = 'Sent';
+      inv.sentAt = ts;
+    }
+    inv.lastSentAt = ts;
+    writeRow_('Invoices', inv);
+    return publicInvoice_(inv);
+  });
+}
+
+function markPaid(number, paidDate) {
+  paidDate = paidDate || today_();
+  validateDates(paidDate, paidDate);
+  return withLock_(() => {
+    const inv = findInvoice_(number);
+    if (inv.status !== 'Draft' && inv.status !== 'Sent') throw new Error(`Cannot mark a ${inv.status} invoice as paid.`);
+    if (inv.status === 'Draft') snapshotCustomer_(inv);
+    inv.status = 'Paid';
+    inv.paidDate = paidDate;
+    writeRow_('Invoices', inv);
+    return publicInvoice_(inv);
+  });
+}
+
+function markUnpaid(number) {
+  return withLock_(() => {
+    const inv = findInvoice_(number);
+    if (inv.status !== 'Paid') throw new Error('Invoice is not paid.');
+    inv.status = inv.sentAt ? 'Sent' : 'Draft';
+    inv.paidDate = '';
+    writeRow_('Invoices', inv);
+    return publicInvoice_(inv);
+  });
+}
+
+function voidInvoice(number) {
+  return withLock_(() => {
+    const inv = findInvoice_(number);
+    if (inv.status === 'Void') return publicInvoice_(inv);
+    if (inv.status === 'Paid') throw new Error('Mark the invoice unpaid before voiding it.');
+    inv.status = 'Void';
+    writeRow_('Invoices', inv);
+    return publicInvoice_(inv);
+  });
+}
