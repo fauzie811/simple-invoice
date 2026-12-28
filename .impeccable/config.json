@@ -14,6 +14,12 @@
         "value": "helvetica",
         "createdAt": "2026-12-28T03:29:09.000Z",
         "reason": "Claude decided: Pdf.html is rendered by Apps Script's HTML->PDF converter, which cannot load web fonts; Helvetica/Arial are the only reliable faces"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "6px",
+        "createdAt": "2026-12-28T05:35:49.731Z",
+        "reason": "Claude decided: the Settings PDF mini-preview (.mini) is a decorative aria-hidden scaled sketch; 6px is its scale, not body text."
       }
     ]
   }

@@ -2,130 +2,147 @@
 <html>
 <head>
 <meta charset="utf-8">
-<style>
-  /* Apps Script's HTML-to-PDF converter: system fonts and plain tables only (no flex/grid, no web fonts). */
-  body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: #16161d; margin: 0; padding: 36px 44px; }
-  table { border-collapse: collapse; }
-  td, th { vertical-align: top; padding: 0; }
-  .bar { height: 4px; background: #5b47e0; margin-bottom: 28px; }
-  .full { width: 100%; }
-  h1 { font-size: 22pt; font-weight: bold; letter-spacing: -0.3px; margin: 0 0 14px; }
-  .meta td { padding: 1px 0; }
-  .meta td.k { color: #5f5f6c; padding-right: 24px; }
-  .logo { max-height: 52px; max-width: 180px; }
-  .co { font-size: 12pt; font-weight: bold; }
-  .muted { color: #5f5f6c; }
-  .pre { white-space: pre-line; }
-  .parties { margin-top: 28px; }
-  .parties td { width: 50%; padding-right: 24px; }
-  .lbl { font-size: 8.5pt; color: #5f5f6c; font-weight: bold; margin-bottom: 3px; }
-  .headline { margin-top: 30px; font-size: 15pt; font-weight: bold; }
-  .headline .void { color: #b42318; }
-  .headline .paid { color: #067647; }
-  .items { width: 100%; margin-top: 26px; }
-  .items th { font-size: 8.5pt; color: #5f5f6c; font-weight: bold; text-align: left; padding: 0 0 7px; border-bottom: 1px solid #16161d; }
-  .items td { padding: 9px 0; border-bottom: 1px solid #e3e3ea; }
-  .items th.num, .items td.num { text-align: right; padding-left: 16px; white-space: nowrap; }
-  .totals { margin-top: 14px; width: 300px; }
-  .totals td { padding: 4px 0; }
-  .totals td.num { text-align: right; padding-left: 24px; white-space: nowrap; }
-  .totals tr.rule td { border-top: 1px solid #e3e3ea; padding-top: 8px; }
-  .totals tr.due td { border-top: 1px solid #16161d; padding-top: 8px; font-weight: bold; font-size: 11.5pt; }
-  .section { margin-top: 30px; }
-  .pay { margin-top: 30px; background: #f6f6f8; padding: 14px 16px; }
-</style>
-</head>
-<body>
 <?
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function day(s) { s = String(s || ''); return s.length === 10 ? Number(s.slice(8)) + ' ' + MONTHS[Number(s.slice(5, 7)) - 1] + ' ' + s.slice(0, 4) : s; }
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
   var hasLineDisc = items.some(function (it) { return Number(it.discountPct) > 0; });
   var discount = Number(inv.discount) || 0;
+  var open = inv.status !== 'Paid' && inv.status !== 'Void';
+  var address = String(s.companyAddress || '').split('\n').map(function (l) { return l.trim(); }).filter(String).join(', ');
+  var contact = [s.companyPhone, s.companyEmail, address].filter(function (x) { return String(x || '').trim(); });
+  var DARK = '#16161d';
 ?>
-  <div class="bar"></div>
+<style>
+  /* Apps Script's HTML-to-PDF converter: system fonts, plain tables, solid fills only (no flex/grid, web fonts or SVG). */
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: #16161d; margin: 0; padding: 0; }
+  table { border-collapse: collapse; }
+  td, th { vertical-align: top; padding: 0; }
+  .full { width: 100%; }
+  .pre { white-space: pre-line; }
+  .muted { color: #5f5f6c; }
+  .brand { padding: 30px 40px 26px; vertical-align: middle; }
+  .logo { max-height: 56px; max-width: 200px; }
+  .co { font-size: 15pt; font-weight: bold; }
+  .dark { background: <?= DARK ?>; color: #ffffff; padding: 26px 40px 22px 32px; width: 44%; }
+  .title { font-size: 26pt; font-weight: bold; letter-spacing: 1px; line-height: 1.1; margin-bottom: 10px; }
+  .meta td { padding: 1px 0; font-size: 9pt; }
+  .meta td.k { color: #9a9aa6; padding-right: 18px; }
+  .stamp { font-weight: bold; letter-spacing: 1px; }
+  .band td { background: <?= colors.accent ?>; color: <?= colors.text ?>; padding: 9px 40px; font-size: 9pt; }
+  .band.thin td { padding: 0; height: 6px; font-size: 1pt; }
+  .wrap { padding: 0 40px; }
+  .h { color: <?= colors.ink ?>; font-size: 8.5pt; font-weight: bold; letter-spacing: 0.8px; margin-bottom: 4px; }
+  .parties { margin-top: 28px; }
+  .parties td { padding-right: 24px; }
+  .who { font-size: 14pt; font-weight: bold; line-height: 1.25; margin-bottom: 3px; }
+  .items { width: 100%; margin-top: 28px; }
+  .items th { background: <?= colors.accent ?>; color: <?= colors.text ?>; font-size: 8.5pt; font-weight: bold; letter-spacing: 0.5px;
+    text-align: left; padding: 9px 10px; }
+  .items td { padding: 10px; border-bottom: 1px solid #e8e8ee; }
+  .items tr.z td { background: #f6f6f8; }
+  .items .no { width: 26px; color: #5f5f6c; }
+  .items th.no { color: <?= colors.text ?>; }
+  .items .num { text-align: right; white-space: nowrap; }
+  .totals { width: 300px; margin-top: 14px; }
+  .totals td { padding: 4px 10px; }
+  .totals td.num { text-align: right; white-space: nowrap; }
+  .totals tr.bar td { background: <?= colors.accent ?>; color: <?= colors.text ?>; font-weight: bold; font-size: 11.5pt; padding: 10px; }
+  .totals tr.bar.void td { background: #e8e8ee; color: #5f5f6c; }
+  .totals tr.gap td { padding: 4px 0; }
+  .notes { margin-top: 28px; }
+  .thanks { margin-top: 24px; color: <?= colors.ink ?>; font-weight: bold; font-size: 11pt; }
+  .foot td { background: <?= DARK ?>; height: 10px; font-size: 1pt; }
+</style>
+</head>
+<body>
   <table class="full">
     <tr>
-      <td>
-        <h1>Invoice</h1>
-        <table class="meta">
-          <tr><td class="k">Invoice number</td><td><strong><?= inv.number ?></strong></td></tr>
-          <tr><td class="k">Date of issue</td><td><?= day(inv.issueDate) ?></td></tr>
-          <tr><td class="k">Date due</td><td><?= day(inv.dueDate) ?></td></tr>
-        </table>
-      </td>
-      <td style="text-align:right">
+      <td class="brand">
         <? if (logo) { ?><img class="logo" src="<?!= logo ?>"><? } else { ?><div class="co"><?= s.companyName ?></div><? } ?>
       </td>
-    </tr>
-  </table>
-
-  <table class="full parties">
-    <tr>
-      <td>
-        <div class="lbl">From</div>
-        <strong><?= s.companyName ?></strong>
-        <div class="pre"><?= s.companyAddress ?></div>
-        <? if (s.companyEmail) { ?><div><?= s.companyEmail ?></div><? } ?>
-      </td>
-      <td>
-        <div class="lbl">Bill to</div>
-        <strong><?= inv.customerName ?></strong>
-        <div class="pre"><?= inv.customerAddress ?></div>
-        <? if (inv.customerEmail) { ?><div><?= inv.customerEmail ?></div><? } ?>
+      <td class="dark">
+        <div class="title">INVOICE</div>
+        <table class="meta">
+          <tr><td class="k">Invoice no.</td><td><strong><?= inv.number ?></strong></td></tr>
+          <tr><td class="k">Issue date</td><td><?= day(inv.issueDate) ?></td></tr>
+          <tr><td class="k">Due date</td><td><?= day(inv.dueDate) ?></td></tr>
+          <? if (inv.status === 'Paid') { ?>
+          <tr><td class="k stamp" style="color:<?= colors.onDark ?>">PAID</td><td style="color:<?= colors.onDark ?>"><?= day(inv.paidDate) ?></td></tr>
+          <? } else if (inv.status === 'Void') { ?>
+          <tr><td class="k stamp" style="color:#ffffff">VOID</td><td></td></tr>
+          <? } ?>
+        </table>
       </td>
     </tr>
   </table>
 
-  <div class="headline">
-    <? if (inv.status === 'Void') { ?><span class="void">Void</span> <span class="muted">· this invoice is cancelled and nothing is due</span>
-    <? } else if (inv.status === 'Paid') { ?><?= fmt(inv.total) ?> <span class="paid">paid<?= inv.paidDate ? ' on ' + day(inv.paidDate) : '' ?></span>
-    <? } else { ?><?= fmt(inv.total) ?> due <?= day(inv.dueDate) ?><? } ?>
-  </div>
-
-  <table class="items">
-    <tr>
-      <th>Description</th><th class="num">Qty</th><th class="num">Unit price</th>
-      <? if (hasLineDisc) { ?><th class="num">Disc</th><? } ?>
-      <th class="num">Amount</th>
-    </tr>
-    <? items.forEach(function (it) { ?>
-    <tr>
-      <td><?= it.description ?></td>
-      <td class="num"><?= it.qty ?></td>
-      <td class="num"><?= fmt(it.unitPrice) ?></td>
-      <? if (hasLineDisc) { ?><td class="num"><?= Number(it.discountPct) ? Number(it.discountPct) + '%' : '—' ?></td><? } ?>
-      <td class="num"><?= fmt(it.amount) ?></td>
-    </tr>
-    <? }); ?>
-  </table>
-
-  <table class="full"><tr><td></td><td align="right" style="width:300px">
-  <table class="totals">
-    <tr><td>Subtotal</td><td class="num"><?= fmt(inv.subtotal) ?></td></tr>
-    <? if (discount > 0) { ?>
-    <tr><td>Discount</td><td class="num">&minus;<?= fmt(discount) ?></td></tr>
-    <tr class="rule"><td>Taxable amount</td><td class="num"><?= fmt(inv.subtotal - discount) ?></td></tr>
-    <? } ?>
-    <tr><td>Tax (<?= inv.taxPct ?>%)</td><td class="num"><?= fmt(inv.tax) ?></td></tr>
-    <tr class="rule"><td>Total</td><td class="num"><?= fmt(inv.total) ?></td></tr>
-    <? if (inv.status === 'Paid') { ?>
-    <tr class="due"><td>Amount paid</td><td class="num"><?= fmt(inv.total) ?></td></tr>
-    <? } else if (inv.status !== 'Void') { ?>
-    <tr class="due"><td>Amount due</td><td class="num"><?= fmt(inv.total) ?></td></tr>
-    <? } ?>
-  </table>
-  </td></tr></table>
-
-  <? if (inv.notes) { ?>
-  <div class="section"><div class="lbl">Notes</div><div class="pre"><?= inv.notes ?></div></div>
+  <? if (contact.length) { ?>
+  <table class="full band"><tr><td><? contact.forEach(function (x, i) { ?><? if (i) { ?>&nbsp;&nbsp;&nbsp;&middot;&nbsp;&nbsp;&nbsp;<? } ?><?= x ?><? }); ?></td></tr></table>
+  <? } else { ?>
+  <table class="full band thin"><tr><td>&nbsp;</td></tr></table>
   <? } ?>
 
-  <? if (inv.status !== 'Paid' && inv.status !== 'Void') { ?>
-  <div class="pay">
-    <div class="lbl">How to pay</div>
-    <div class="pre"><?= s.bankDetails ?></div>
-    <div class="muted" style="margin-top:6px">Please include <strong><?= inv.number ?></strong> in the transfer note.</div>
+  <div class="wrap">
+    <table class="full parties">
+      <tr>
+        <td>
+          <div class="h">BILL TO</div>
+          <div class="who"><?= inv.customerName ?></div>
+          <div class="pre muted"><?= inv.customerAddress ?></div>
+          <? if (inv.customerEmail) { ?><div class="muted"><?= inv.customerEmail ?></div><? } ?>
+        </td>
+        <? if (open) { ?>
+        <td style="width:44%;padding-right:0">
+          <div class="h">PAYMENT DETAILS</div>
+          <div class="pre"><?= s.bankDetails ?></div>
+          <div class="muted" style="margin-top:6px">Please include <strong><?= inv.number ?></strong> in the transfer note.</div>
+        </td>
+        <? } ?>
+      </tr>
+    </table>
+
+    <table class="items">
+      <tr>
+        <th class="no">NO.</th><th>DESCRIPTION</th><th class="num">QTY</th><th class="num">UNIT PRICE</th>
+        <? if (hasLineDisc) { ?><th class="num">DISC</th><? } ?>
+        <th class="num">AMOUNT</th>
+      </tr>
+      <? items.forEach(function (it, i) { ?>
+      <tr<?!= i % 2 ? ' class="z"' : '' ?>>
+        <td class="no"><?= pad(i + 1) ?></td>
+        <td><?= it.description ?></td>
+        <td class="num"><?= it.qty ?></td>
+        <td class="num"><?= fmt(it.unitPrice) ?></td>
+        <? if (hasLineDisc) { ?><td class="num"><?= Number(it.discountPct) ? Number(it.discountPct) + '%' : '—' ?></td><? } ?>
+        <td class="num"><?= fmt(it.amount) ?></td>
+      </tr>
+      <? }); ?>
+    </table>
+
+    <table class="full"><tr><td></td><td align="right" style="width:300px">
+    <table class="totals">
+      <tr><td>Subtotal</td><td class="num"><?= fmt(inv.subtotal) ?></td></tr>
+      <? if (discount > 0) { ?>
+      <tr><td>Discount</td><td class="num">&minus;<?= fmt(discount) ?></td></tr>
+      <tr><td>Taxable amount</td><td class="num"><?= fmt(inv.subtotal - discount) ?></td></tr>
+      <? } ?>
+      <tr><td>Tax (<?= inv.taxPct ?>%)</td><td class="num"><?= fmt(inv.tax) ?></td></tr>
+      <tr class="gap"><td colspan="2"></td></tr>
+      <? if (inv.status === 'Void') { ?>
+      <tr class="bar void"><td>Void, not payable</td><td class="num"><?= fmt(inv.total) ?></td></tr>
+      <? } else { ?>
+      <tr class="bar"><td><?= inv.status === 'Paid' ? 'Amount paid' : 'Amount due' ?></td><td class="num"><?= fmt(inv.total) ?></td></tr>
+      <? } ?>
+    </table>
+    </td></tr></table>
+
+    <? if (inv.notes) { ?>
+    <div class="notes"><div class="h">NOTES</div><div class="pre"><?= inv.notes ?></div></div>
+    <? } ?>
+    <div class="thanks">Thank you for your business.</div>
   </div>
-  <? } ?>
+
+  <table class="full foot" style="margin-top:36px"><tr><td>&nbsp;</td></tr></table>
 </body>
 </html>

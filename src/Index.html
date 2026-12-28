@@ -219,6 +219,25 @@
   .logobox img { max-width: 100%; max-height: 100%; object-fit: contain; }
   .logo .actions + small { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
   .logo small.ferr { color: var(--red); }
+  .style { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; }
+  .swatch { display: flex; gap: 8px; }
+  .swatch input[type=color] { width: 44px; padding: 3px; cursor: pointer; flex: none; }
+  .swatch input[name] { width: 120px; font-variant-numeric: tabular-nums; text-transform: lowercase; }
+  .mini { --a: var(--accent); --at: #fff; --ai: var(--accent); width: 300px; flex: none; border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: var(--shadow); overflow: hidden; font-size: 6px; line-height: 1.3; color: var(--text); background: var(--bg); padding-bottom: 12px; }
+  .mini .mh { display: grid; grid-template-columns: 1fr 44%; }
+  .mini .ml { align-self: center; margin: 0 14px; height: 10px; width: 70px; background: var(--line-2); }
+  .mini .md { background: var(--text); color: #fff; padding: 10px 12px 8px; }
+  .mini .md b { display: block; font-size: 12px; letter-spacing: .5px; margin-bottom: 4px; }
+  .mini .md i { display: block; height: 3px; width: 70%; background: var(--muted); margin-top: 3px; }
+  .mini .mb { background: var(--a); color: var(--at); padding: 4px 14px; }
+  .mini .mp { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 10px 14px 8px; }
+  .mini .mk { color: var(--ai); font-weight: 700; letter-spacing: .3px; }
+  .mini .mp i, .mini .mr i { display: block; height: 3px; background: var(--line-2); margin-top: 3px; }
+  .mini .mt { margin: 0 14px; background: var(--a); color: var(--at); font-weight: 700; padding: 3px 6px; }
+  .mini .mr { margin: 0 14px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .mini .mr.z { background: var(--side); }
+  .mini .mtot { margin: 8px 14px 0 auto; width: 46%; background: var(--a); color: var(--at); font-weight: 700; padding: 4px 6px; display: flex; justify-content: space-between; }
   .banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 24px;
     border: 1px solid var(--line); border-radius: 12px; background: var(--accent-soft); }
   .banner > svg { color: var(--accent); }
@@ -800,6 +819,19 @@ async function doAction(fn, number, ...args) {
 // ---------- settings ----------
 
 const PLACEHOLDERS = ['number', 'total', 'due', 'customer', 'company']; // mirrors calc.js; the server re-checks on save
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+/** Mirrors calc.js accentColors for the live preview; the PDF uses the server's copy. */
+function accentColors(hex) {
+  const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  return {
+    text: contrast(hex, '#ffffff') >= contrast(hex, '#16161d') ? '#ffffff' : '#16161d',
+    ink: contrast(hex, '#ffffff') >= 4.5 ? hex : '#16161d',
+  };
+}
 
 function checkPlaceholders(el) {
   const bad = [...el.value.matchAll(/\{\{([^}]*)\}\}/g)].map((m) => m[1]).filter((k) => !PLACEHOLDERS.includes(k));
@@ -811,6 +843,7 @@ async function showSettings() {
   setNav('navSet');
   const s = await run('getSettings');
   const v = (k) => esc(s[k]);
+  const accent = HEX_RE.test(s.accentColor) ? s.accentColor.toLowerCase() : '#5b47e0'; // unset on older sheets
   const chips = (field) => `<div class="chips" data-for="${field}">Insert ${PLACEHOLDERS.map((k) =>
     `<button type="button" class="btn sm" data-ph="${k}">{{${k}}}</button>`).join('')}</div>`;
   view(`
@@ -821,9 +854,10 @@ async function showSettings() {
         <section>
           <h2>Business</h2>
           <div class="fields">
+            <label class="f">Business name <input name="companyName" required autocomplete="organization" value="${v('companyName')}"></label>
             <div class="row2">
-              <label class="f">Business name <input name="companyName" required autocomplete="organization" value="${v('companyName')}"></label>
               <label class="f">Email <input name="companyEmail" type="email" autocomplete="email" placeholder="Optional" value="${v('companyEmail')}"></label>
+              <label class="f">Phone <input name="companyPhone" type="tel" autocomplete="tel" placeholder="Optional" pattern="[0-9+\\-\\(\\) ]{6,20}" title="Digits, spaces, + - and brackets" value="${v('companyPhone')}"></label>
             </div>
             <label class="f">Address <textarea name="companyAddress" rows="3" placeholder="Optional">${v('companyAddress')}</textarea></label>
             <div class="f">
@@ -839,6 +873,26 @@ async function showSettings() {
                 </div>
                 <input type="file" id="logoFile" accept="image/png,image/jpeg" hidden>
               </div>
+            </div>
+          </div>
+        </section>
+        <section>
+          <h2>Invoice style</h2>
+          <div class="style">
+            <label class="f">Accent colour
+              <span class="swatch">
+                <input type="color" id="accentPick" aria-label="Pick accent colour" value="${esc(accent)}">
+                <input name="accentColor" required maxlength="7" spellcheck="false" autocomplete="off" aria-label="Accent colour as hex" value="${esc(accent)}">
+              </span>
+              <small>PDF only. Text on it turns white or dark automatically.</small>
+            </label>
+            <div class="mini" id="mini" aria-hidden="true">
+              <div class="mh"><span class="ml"></span><span class="md"><b>INVOICE</b><i></i><i></i></span></div>
+              <div class="mb">Phone · email · address</div>
+              <div class="mp"><div><span class="mk">BILL TO</span><i></i><i style="width:60%"></i></div><div><span class="mk">PAYMENT DETAILS</span><i></i><i style="width:50%"></i></div></div>
+              <div class="mt">NO. &nbsp;DESCRIPTION</div>
+              <div class="mr"><i style="width:55%"></i></div><div class="mr z"><i style="width:40%"></i></div><div class="mr"><i style="width:48%"></i></div>
+              <div class="mtot"><span>Amount due</span><span>Rp 8.047.500</span></div>
             </div>
           </div>
         </section>
@@ -926,7 +980,23 @@ async function showSettings() {
     el.focus();
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }));
+  const pick = document.getElementById('accentPick');
+  const paintAccent = () => {
+    const hex = f.accentColor.value.trim();
+    f.accentColor.setCustomValidity(HEX_RE.test(hex) ? '' : 'Use a hex colour like #5b47e0.');
+    if (!HEX_RE.test(hex)) return;
+    const c = accentColors(hex);
+    const mini = document.getElementById('mini').style;
+    mini.setProperty('--a', hex);
+    mini.setProperty('--at', c.text);
+    mini.setProperty('--ai', c.ink);
+    pick.value = hex.toLowerCase();
+  };
+  paintAccent();
+
   f.oninput = (e) => {
+    if (e.target === pick) f.accentColor.value = pick.value;
+    if (e.target === pick || e.target.name === 'accentColor') paintAccent();
     if (e.target.name === 'emailSubject' || e.target.name === 'emailBody') checkPlaceholders(e.target);
     const err = e.target.closest('label') && e.target.closest('label').querySelector('.ferr');
     if (err && e.target.checkValidity()) err.remove();

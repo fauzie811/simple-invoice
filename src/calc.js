@@ -76,6 +76,9 @@ function fillTemplate(tpl, vars) {
 
 const PLACEHOLDERS = ['number', 'total', 'due', 'customer', 'company'];
 const EMAIL_RE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
+const PHONE_RE = /^[0-9+\-() ]{6,20}$/;
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+const DEFAULT_ACCENT = '#5b47e0';
 
 /** Names inside {{...}} that fillTemplate would leave unfilled (and so send to the client literally). */
 function unknownPlaceholders(tpl) {
@@ -89,12 +92,14 @@ function validateSettings(p) {
     companyName: text('companyName'),
     companyAddress: text('companyAddress'),
     companyEmail: text('companyEmail'),
+    companyPhone: text('companyPhone'),
     bankDetails: text('bankDetails'),
     taxPct: Number(text('taxPct')),
     termDays: Number(text('termDays')),
     emailSubject: text('emailSubject'),
     emailBody: text('emailBody'),
     emailCc: text('emailCc').split(',').map((x) => x.trim()).filter(Boolean).join(', '),
+    accentColor: text('accentColor').toLowerCase(),
   };
   assert_(s.companyName, 'Business name is required.');
   assert_(s.bankDetails, 'Bank details are required.');
@@ -102,6 +107,8 @@ function validateSettings(p) {
   assert_(text('termDays') !== '' && Number.isInteger(s.termDays) && s.termDays >= 0 && s.termDays <= 365,
     'Payment terms must be a whole number of days from 0 to 365.');
   assert_(!s.companyEmail || EMAIL_RE.test(s.companyEmail), 'Business email is not a valid address.');
+  assert_(!s.companyPhone || PHONE_RE.test(s.companyPhone), 'Phone may only use digits, spaces, + - and brackets (6 to 20 characters).');
+  assert_(HEX_RE.test(s.accentColor), 'Accent colour must be a hex colour like #5b47e0.');
   assert_(!s.emailCc || s.emailCc.split(', ').every((x) => EMAIL_RE.test(x)), 'CC must be valid email addresses, separated by commas.');
   assert_(s.emailSubject, 'Email subject is required.');
   assert_(s.emailBody, 'Email body is required.');
@@ -110,6 +117,40 @@ function validateSettings(p) {
     assert_(!bad.length, `Unknown placeholder {{${bad[0]}}} in email ${name}.`);
   });
   return s;
+}
+
+const INK = '#16161d';
+
+/** WCAG relative luminance of #rrggbb. */
+function luminance_(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast_(a, b) {
+  const [x, y] = [luminance_(a), luminance_(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+
+/**
+ * Colours for the invoice PDF from the Accent Colour setting. A missing or malformed value (older sheets)
+ * falls back to violet.
+ *   accent: fill for bands, table header and total bar
+ *   text:   text on that fill: white or ink, whichever contrasts more
+ *   ink:    accent-coloured text on white (headings), or ink when the accent is too pale to read (< 4.5:1, small text)
+ *   onDark: accent-coloured text on the dark header, or white when the accent is too dark to read
+ */
+function accentColors(hex) {
+  const accent = HEX_RE.test(String(hex || '')) ? String(hex).toLowerCase() : DEFAULT_ACCENT;
+  return {
+    accent,
+    text: contrast_(accent, '#ffffff') >= contrast_(accent, INK) ? '#ffffff' : INK,
+    ink: contrast_(accent, '#ffffff') >= 4.5 ? accent : INK,
+    onDark: contrast_(accent, INK) >= 4.5 ? accent : '#ffffff',
+  };
 }
 
 /** Accepts a PNG or JPG of at most 1 MB, judged by its first bytes rather than its claimed type. */
@@ -121,5 +162,5 @@ function checkLogo(type, bytes) {
 
 if (typeof module !== 'undefined') {
   module.exports = { computeTotals, nextInvoiceNumber, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate,
-    unknownPlaceholders, validateSettings, checkLogo };
+    unknownPlaceholders, validateSettings, checkLogo, accentColors };
 }

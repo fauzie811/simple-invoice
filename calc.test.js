@@ -86,7 +86,7 @@ test('dates and formatting', () => {
 const goodSettings = {
   companyName: ' Acme ', companyAddress: '', companyEmail: '', bankDetails: 'BCA 123',
   taxPct: '11', termDays: '14', emailSubject: 'Invoice {{number}}', emailBody: 'Hi {{customer}}, {{total}} due {{due}}. {{company}}',
-  emailCc: 'a@x.co ,b@y.id',
+  emailCc: 'a@x.co ,b@y.id', companyPhone: '', accentColor: '#5B47E0',
 };
 
 test('validateSettings trims and normalises', () => {
@@ -95,6 +95,8 @@ test('validateSettings trims and normalises', () => {
   assert.equal(s.taxPct, 11);
   assert.equal(s.termDays, 14);
   assert.equal(s.emailCc, 'a@x.co, b@y.id');
+  assert.equal(s.accentColor, '#5b47e0');
+  assert.equal(c.validateSettings({ ...goodSettings, companyPhone: ' +62 (274) 555-0101 ' }).companyPhone, '+62 (274) 555-0101');
   assert.equal(c.validateSettings({ ...goodSettings, taxPct: '0', termDays: '0', emailCc: '' }).taxPct, 0);
 });
 
@@ -111,6 +113,10 @@ test('validateSettings rejects bad values and unknown placeholders', () => {
   bad({ emailSubject: '' }, /subject is required/);
   bad({ emailBody: 'Total {{totl}}' }, /\{\{totl\}\} in email body/);
   bad({ emailSubject: 'Inv {{ number }}' }, /\{\{ number \}\} in email subject/);
+  bad({ companyPhone: '0812' }, /Phone/);
+  bad({ companyPhone: 'call me 0812345' }, /Phone/);
+  bad({ accentColor: 'red' }, /Accent colour/);
+  bad({ accentColor: '#abc' }, /Accent colour/);
 });
 
 test('checkLogo accepts PNG/JPG up to 1 MB by their first bytes', () => {
@@ -122,4 +128,17 @@ test('checkLogo accepts PNG/JPG up to 1 MB by their first bytes', () => {
   assert.throws(() => c.checkLogo('image/gif', png), /PNG or JPG/);
   const big = Object.assign(new Array(1024 * 1024 + 1).fill(0), png);
   assert.throws(() => c.checkLogo('image/png', big), /1 MB/);
+});
+
+test('accentColors picks the more readable text colour and falls back to violet', () => {
+  assert.deepEqual(c.accentColors('#5b47e0'), { accent: '#5b47e0', text: '#ffffff', ink: '#5b47e0', onDark: '#ffffff' });
+  assert.equal(c.accentColors('#FFD60A').text, '#16161d'); // yellow -> dark text
+  assert.equal(c.accentColors('#000000').text, '#ffffff');
+  assert.equal(c.accentColors('#ffffff').text, '#16161d');
+  assert.equal(c.accentColors('#d62828').text, '#ffffff'); // the reference's red
+  assert.equal(c.accentColors('').accent, '#5b47e0'); // unset on older sheets
+  assert.equal(c.accentColors('#FFD60A').ink, '#16161d'); // too pale for headings on white
+  assert.equal(c.accentColors('#FFD60A').onDark, '#ffd60a'); // reads fine on the dark header
+  assert.equal(c.accentColors('#d62828').ink, '#d62828');
+  assert.equal(c.accentColors('nonsense').accent, '#5b47e0');
 });

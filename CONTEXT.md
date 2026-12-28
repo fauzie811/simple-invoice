@@ -30,5 +30,9 @@ _Avoid_: DPP, net subtotal, tax base
 ### Business
 
 **Business Details**:
-The issuer's own name, address, email, logo and bank details as printed on invoices. Always the current values: changing them changes every invoice PDF made afterwards, including re-sends of old invoices.
+The issuer's own name, address, email, phone, logo and bank details as printed on invoices. Always the current values: changing them changes every invoice PDF made afterwards, including re-sends of old invoices.
 _Avoid_: Company settings, profile, sender details
+
+**Accent Colour**:
+The one brand colour of the issuer's invoice PDFs, used for the contact band, table header, total bar and headings. Text on it is white or dark, whichever reads better. It never changes the app itself.
+_Avoid_: Theme colour, primary colour, brand colour

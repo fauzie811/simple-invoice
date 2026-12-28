@@ -1,6 +1,6 @@
 // Server side: web app entry, sheet storage, invoice actions.
 // Depends on calc.js (computeTotals, nextInvoiceNumber, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate,
-// validateSettings, checkLogo).
+// validateSettings, checkLogo, accentColors).
 
 const SHEETS = {
   Settings: ['key', 'value'],
@@ -32,6 +32,8 @@ const DEFAULT_SETTINGS = [
   ['emailSubject', 'Invoice {{number}} from {{company}}'],
   ['emailBody', 'Hi {{customer}},\n\nPlease find attached invoice {{number}} for {{total}}, due {{due}}.\n\nThank you,\n{{company}}'],
   ['emailCc', ''],
+  ['companyPhone', ''],
+  ['accentColor', '#5b47e0'],
 ];
 
 // ---------- web app ----------
@@ -357,6 +359,7 @@ function buildPdf_(inv) {
   t.s = s;
   t.fmt = formatIDR;
   t.logo = logoDataUri_(s.logoFileId);
+  t.colors = accentColors(s.accentColor);
   const blob = Utilities.newBlob(t.evaluate().getContent(), 'text/html', inv.number + '.html')
     .getAs('application/pdf')
     .setName(inv.number + '.pdf');
