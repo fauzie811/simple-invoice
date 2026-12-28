@@ -1,6 +1,6 @@
 // Server side: web app entry, sheet storage, invoice actions.
 // Depends on calc.js (computeTotals, nextInvoiceNumber, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate,
-// validateSettings, checkLogo, accentColors).
+// validateSettings, checkLogo, accentColors) and PdfDoc.js (renderInvoicePdf_).
 
 const SHEETS = {
   Settings: ['key', 'value'],
@@ -352,17 +352,7 @@ function generatePdf(number) {
 
 /** Renders the PDF to Invoices/<year>/, trashing the previous copy. Caller writes nothing else. */
 function buildPdf_(inv) {
-  const s = settings_();
-  const t = HtmlService.createTemplateFromFile('Pdf');
-  t.inv = inv;
-  t.items = itemsOf_(inv.number);
-  t.s = s;
-  t.fmt = formatIDR;
-  t.logo = logoDataUri_(s.logoFileId);
-  t.colors = accentColors(s.accentColor);
-  const blob = Utilities.newBlob(t.evaluate().getContent(), 'text/html', inv.number + '.html')
-    .getAs('application/pdf')
-    .setName(inv.number + '.pdf');
+  const blob = renderInvoicePdf_(inv);
 
   if (inv.pdfFileId) {
     try {

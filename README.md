@@ -71,7 +71,7 @@ clasp update-deployment <deploymentId>
 The money (discounts, tax), numbering and overdue logic lives in `src/calc.js` and runs under Node:
 
 ```sh
-node --test calc.test.js
+node --test calc.test.js png.test.js
 ```
 
 ## Files

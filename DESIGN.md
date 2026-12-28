@@ -53,22 +53,21 @@ typography:
     fontSize: "12px"
     fontWeight: 500
   pdf-title:
-    fontFamily: "Helvetica, Arial, sans-serif"
-    fontSize: "22pt"
+    fontFamily: "Poppins, sans-serif"
+    fontSize: "26pt"
     fontWeight: 700
-    letterSpacing: "-0.3px"
   pdf-headline:
-    fontFamily: "Helvetica, Arial, sans-serif"
-    fontSize: "15pt"
+    fontFamily: "Poppins, sans-serif"
+    fontSize: "14pt"
     fontWeight: 700
   pdf-body:
-    fontFamily: "Helvetica, Arial, sans-serif"
+    fontFamily: "Inter, sans-serif"
     fontSize: "10pt"
     fontWeight: 400
-    lineHeight: 1.45
+    lineHeight: 1.15
   pdf-label:
-    fontFamily: "Helvetica, Arial, sans-serif"
-    fontSize: "8.5pt"
+    fontFamily: "Inter, sans-serif"
+    fontSize: "7.5pt"
     fontWeight: 700
 rounded:
   sm: "6px"
@@ -186,7 +185,7 @@ components:
 
 A calm, precise billing desk built to the craft bar of Stripe Invoicing and Paddle / Lemon Squeezy. The owner picked the category standard on purpose: a white work surface next to a cool grey sidebar, hairline borders, soft shadows, and one violet accent. The look should feel trustworthy. It should not stand out. The amount still owed is the first thing on the page, and nothing decorative competes with the numbers.
 
-Density is comfortable: 14px body text, 34 to 36px controls, and 12px-radius panels split into sections by hairlines. Every figure uses tabular numerals and sits right-aligned. The same quiet language carries into the client-facing PDF, which has to work inside Apps Script's HTML-to-PDF converter: Helvetica, plain tables, and a single 4px accent rule at the top.
+Density is comfortable: 14px body text, 34 to 36px controls, and 12px-radius panels split into sections by hairlines. Every figure uses tabular numerals and sits right-aligned. The client-facing PDF speaks louder on purpose: it is the issuer's document, not the app, so it takes their Accent Colour, a dark header block, Poppins display type and diagonal corner cuts.
 
 The UI is set in the platform system face (SF Pro on the owner's Mac). This was a deliberate choice: Geist was removed after the detector flagged it as overused. The system face is a UI face here. It is never used as a display face.
 
@@ -203,21 +202,21 @@ The UI is set in the platform system face (SF Pro on the owner's Mac). This was 
 A cool, near-neutral grey ramp (hue ~286) with one saturated violet and three semantic status hues.
 
 ### Primary
-- **Ledger Violet** (accent): the only brand colour. It is used for primary buttons, the selected tab, focus outlines, links, caret and native `accent-color`, the brand mark, and the PDF's top rule.
+- **Ledger Violet** (accent): the only brand colour. It is used for primary buttons, the selected tab, focus outlines, links, caret and native `accent-color`, and the brand mark. It is also the default Accent Colour of the PDF.
 - **Pressed Violet** (accent-hover): hover state for primary buttons only.
 - **Violet Wash** (accent-soft): background of the selected status tab.
 
 ### Status (semantic)
-- **Ledger Red** (red / red-soft): Overdue badges, the overdue metric value, "N days late" sublines, the danger button, invalid field borders, the error toast, and the Void headline on the PDF.
-- **Settled Green** (green / green-soft): Paid badges, the "Payment recorded" timeline dot, and the "paid" headline on the PDF.
+- **Ledger Red** (red / red-soft): Overdue badges, the overdue metric value, "N days late" sublines, the danger button, invalid field borders, and the error toast.
+- **Settled Green** (green / green-soft): Paid badges, and the "Payment recorded" timeline dot.
 - **Sent Blue** (blue / blue-soft): Sent badges only.
 
 ### Neutral
-- **Ink** (ink): body text, the default toast background, and strong PDF rules.
+- **Ink** (ink): body text, the default toast background, and the PDF's dark header block.
 - **Slate Muted** (muted): labels, column heads, secondary text, placeholders, and ghost buttons.
 - **Faint** (faint): only the external-link glyph in the nav.
 - **Paper** (surface): the main work surface and the base of every control.
-- **Sidebar Grey** (sidebar): the left rail. On the PDF it is reused as the "How to pay" panel fill.
+- **Sidebar Grey** (sidebar): the left rail.
 - **Sunk** (sunk): table header rows, row hover, and default button hover.
 - **Hairline** (line) and **Hairline Strong** (line-strong): panel and divider borders, and control borders, respectively.
 - **Quiet Fill** (gray-soft): Draft and Void badges, ghost-button hover, active button, and skeletons.
@@ -230,7 +229,7 @@ A cool, near-neutral grey ramp (hue ~286) with one saturated violet and three se
 ## Typography
 
 **UI Font:** system-ui (with -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)
-**PDF Font:** Helvetica (with Arial, sans-serif)
+**PDF Fonts:** Poppins (display) and Inter (text), loaded by name by Google Docs
 
 **Character:** A single native family, tuned with weight (400/500/600) and slight negative tracking at large sizes. It carries no display personality; the figures do the talking.
 
@@ -241,7 +240,7 @@ A cool, near-neutral grey ramp (hue ~286) with one saturated violet and three se
 - **Body** (400, 14px, 1.5): everything else. The emphasised total in the savebar and totals table is 15px/600 (the title step). Empty-state copy is capped at 48ch.
 - **Label** (500, 13px): form field labels, metric labels and sublines, toast text. Hints inside labels drop to 400 muted.
 - **Caption** (500, 12px, muted): table column heads, document labels ("Billed to", "Dates"), badges (at 600), and the sub-lines under table cells.
-- **PDF**: 22pt bold title, 15pt bold amount headline, 10pt/1.45 body, and 8.5pt bold muted labels.
+- **PDF**: Poppins bold for "INVOICE" (26pt), the business and client names (16pt / 14pt), the total bar (11.5pt) and "Thank you" (12pt); Inter for the rest: 9.5 to 10pt body, 8.5pt contact band and meta, 7.5pt bold uppercase accent labels.
 
 ### Named Rules
 **The Tabular Money Rule.** Every amount, date column, count and invoice number uses `font-variant-numeric: tabular-nums`. Amounts are right-aligned, never wrap, and are formatted `Rp 1.500.000` (id-ID grouping, whole rupiah).
@@ -276,7 +275,7 @@ The system is flat and bordered, with a whisper of ambient shadow. Depth mostly 
 
 ## Shapes
 
-The shape language uses gentle, consistent rounding in three steps. Small (6px) is for nav items, tabs and badges. Medium (8px) is for buttons, inputs and selects. Large (12px) is for every panel: summary, table wrap, document, facts rail, form sheet and dialog. The brand mark is a 28px violet square with 6px radius (small). Status dots are 6px circles, and timeline dots are 8px circles on a 1px rail. All borders are 1px. The PDF has no rounded corners at all; it relies on rules and one flat grey panel.
+The shape language uses gentle, consistent rounding in three steps. Small (6px) is for nav items, tabs and badges. Medium (8px) is for buttons, inputs and selects. Large (12px) is for every panel: summary, table wrap, document, facts rail, form sheet and dialog. The brand mark is a 28px violet square with 6px radius (small). Status dots are 6px circles, and timeline dots are 8px circles on a 1px rail. All borders are 1px. The PDF has no rounded corners at all: flat rectangles, with a diagonal cut on two corners (the dark block's foot in the band, the total bar's bottom-left).
 
 ## Components
 
@@ -350,7 +349,7 @@ State changes run 120ms on background, border and shadow, and 100ms on row hover
 - **Relative time:** "due today", "in N days", "N days late", "paid {date}". Dates are written "3 Jan 2026".
 
 ### PDF Invoice
-The customer-facing document, made by Apps Script's HTML-to-PDF converter. **Constraints:** Helvetica/Arial only, plain tables, solid fills, no flex or grid, no web fonts, no SVG, no radii, square corners only. **Colour:** the dark ink `#16161d` plus the user's **Accent Colour** (Settings, default violet). `accentColors()` in calc.js derives the text on the accent (white or ink, by WCAG contrast), accent-coloured text on white (falls back to ink below 4.5:1), and accent text on the dark header (falls back to white). **Layout, top to bottom:** logo or business name on white at the left beside a dark block holding "INVOICE" (26pt white) and the Invoice no. / Issue date / Due date meta, plus a PAID (accent) or VOID (white) row; a full-width accent band with phone · email · address on one line (a 6px strip when all are empty); BILL TO and, while money is owed, PAYMENT DETAILS (bank details plus a request to quote the invoice number) under small uppercase accent labels; the items table with an accent header row, numbered rows, light zebra striping and the Disc column only when a Line Discount exists; right-aligned totals (300px) ending in an accent bar "Amount due" / "Amount paid", or a grey "Void, not payable"; optional NOTES; an accent "Thank you for your business."; a 10px dark footer band. The Settings page shows a scaled HTML sketch of this layout that recolours live.
+The customer-facing document. `PdfDoc.js` builds it as a temporary Google Doc and exports it to PDF (see docs/adr/0002): Apps Script's HTML-to-PDF converter draws no background fills. **Constraints:** A4, zero page margins; every block is a borderless table with 36pt gutter columns so bands bleed to the page edge; images must be PNG (no SVG); an image inside a cell leaves ~1pt above and ~1.5pt below it in the cell's colour, so shapes that must meet an edge exactly float over the page instead, overlapping into areas already their colour. **Colour:** the dark ink `#16161d` plus the user's **Accent Colour** (Settings, default violet). `accentColors()` in calc.js derives the text on the accent (white or ink, by WCAG contrast), accent-coloured text on white (falls back to ink below 4.5:1), and accent text on the dark header (falls back to white). **Layout, top to bottom:** logo or business name on white at the left, beside a dark block holding "INVOICE" and the Invoice no. / Issue date / Due date meta, plus a PAID (accent) or VOID (white) row; a 36pt accent band with Lucide phone, mail and pin icons before phone, email and address, into which the dark block's bottom-left corner is cut on a diagonal (a 5pt strip when all are empty, no cut); BILL TO and, while money is owed, PAYMENT DETAILS (bank details plus a request to quote the invoice number) under small uppercase accent labels; the items table with an accent header row, numbered rows, light zebra striping and the Disc column only when a Line Discount exists; right-aligned totals ending in a 42pt accent bar "Amount due" / "Amount paid", or a grey "Void, not payable", its bottom-left corner cut on a diagonal; optional NOTES; an accent "Thank you for your business." No footer. The Settings page shows a scaled HTML sketch of this layout that recolours live.
 
 ## Do's and Don'ts
 
@@ -361,12 +360,12 @@ The customer-facing document, made by Apps Script's HTML-to-PDF converter. **Con
 - **Do** group content into 12px hairline panels split into sections, instead of nesting cards.
 - **Do** fold hidden columns into a muted sub-line below 680px, rather than letting the table scroll sideways.
 - **Do** use inline Lucide-geometry SVG at 16px with a 1.75 stroke for every icon.
-- **Do** keep the PDF on Helvetica/Arial and plain tables, and carry the web app's palette into it through the violet top rule, the status colours and the grey payment panel.
+- **Do** keep the PDF to the issuer's Accent Colour plus ink, Poppins and Inter, and square blocks with the two diagonal cuts.
 
 ### Don't:
 - **Don't** use violet for status, totals or decoration. It means "act here" or "selected".
 - **Don't** put the Float shadow on in-page panels. It belongs to the dialog and the toast.
-- **Don't** introduce a display or web font in the app or the PDF.
+- **Don't** introduce a display or web font in the app. (The PDF's Poppins and Inter are the issuer's document type, not the app's.)
 - **Don't** add small uppercase labels above headings, or text and emoji glyphs in place of the SVG icon set.
 - **Don't** use status hues outside their status, except red for errors and danger.
 - **Don't** animate longer than 200ms for state changes, or animate anything under reduced motion.
