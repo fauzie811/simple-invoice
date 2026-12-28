@@ -7,6 +7,10 @@ A small invoice manager built on Google Sheets and Apps Script. The spreadsheet 
 - PDF generated into Drive (`Invoices/<year>/`)
 - Email the PDF to the customer from your Gmail account
 - Status: Draft → Sent → Paid, plus Void; Overdue is derived from the due date
+- Mark as sent for invoices delivered another way (e.g. the PDF on WhatsApp)
+- Duplicate any invoice into a new Draft; duplicating a Void one notes "Replaces INV-…"
+- Delete a Draft that never had a PDF; anything else is Voided
+- Re-sending an Overdue invoice uses a separate reminder email
 - IDR amounts, one invoice-level tax % (default 11%)
 - Discounts: a % per line item, plus a fixed rupiah amount off the whole invoice; tax is charged after both
 
@@ -53,7 +57,7 @@ Requirements: Node.js and a Google account.
 
    > **Several Google accounts signed in?** The web app only opens for the account that deployed it. If you see a Google Drive "can't open file" page, open the link in a browser profile (or incognito window) signed in only to that account.
 
-5. **Open Settings** in the app (sidebar) and fill in your business name, address, email, logo, bank details, default tax and payment terms, and the invoice email. Until the business name and bank details are filled in, the home page shows a reminder and sending is blocked. Email templates can use `{{number}}`, `{{total}}`, `{{due}}`, `{{customer}}` and `{{company}}`; anything else is rejected on save. Settings are stored in the `Settings` tab, which you can still edit by hand.
+5. **Open Settings** in the app (sidebar) and fill in your business name, address, email, logo, bank details, default tax and payment terms, and the invoice email. Until the business name and bank details are filled in, the home page shows a reminder and sending is blocked. Email templates can use `{{number}}`, `{{total}}`, `{{due}}`, `{{customer}}` and `{{company}}`, and the reminder template also `{{daysLate}}`; anything else is rejected on save. Settings are stored in the `Settings` tab, which you can still edit by hand.
 
 ## Updating after code changes
 

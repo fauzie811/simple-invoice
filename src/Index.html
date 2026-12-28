@@ -363,6 +363,8 @@ const ICONS = {
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   undo: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2"/>',
   alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
 };
 const ic = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -530,18 +532,26 @@ function renderList() {
 
 // ---------- form ----------
 
-async function showForm(number) {
+/** Edit a Draft (number), or start a new invoice, blank or a Duplicate of another (from). */
+async function showForm(number, from) {
   if (!leave()) return;
   setNav('navInv');
   const b = state.boot;
   let inv = { customerId: '', issueDate: b.today, dueDate: addDays(b.today, b.termDays), taxPct: b.taxPct, discount: 0, notes: '' };
   let items = [{ description: '', qty: 1, unitPrice: 0, discountPct: 0 }];
   if (number) ({ invoice: inv, items } = await run('getInvoice', number));
-  const back = number ? `showDetail('${esc(number)}')` : 'showList()';
+  if (from) {
+    const { invoice: src, items: srcItems } = await run('getInvoice', from);
+    const notes = src.status === 'Void' ? 'Replaces ' + src.number : src.notes; // a Replacement (CONTEXT.md)
+    inv = { ...inv, customerId: src.customerId, taxPct: src.taxPct, discount: src.discount, notes };
+    items = srcItems;
+  }
+  const backTo = number || from;
+  const back = backTo ? `showDetail('${esc(backTo)}')` : 'showList()';
 
   view(`
-    <button class="back" onclick="${back}">${ic('back')}${number ? esc(number) : 'Invoices'}</button>
-    <div class="pagehead"><h1>${number ? 'Edit draft ' + esc(number) : 'New invoice'}</h1></div>
+    <button class="back" onclick="${back}">${ic('back')}${backTo ? esc(backTo) : 'Invoices'}</button>
+    <div class="pagehead"><h1>${number ? 'Edit draft ' + esc(number) : from ? 'Copy of ' + esc(from) : 'New invoice'}</h1></div>
     <form id="invForm" novalidate>
       <div class="sheet">
         <section>
@@ -727,11 +737,19 @@ function renderDetail(inv, items) {
   const discount = Number(inv.discount) || 0;
   const dueLine = s === 'Paid' ? `paid ${fmtDate(inv.paidDate)}` : s === 'Void' ? 'voided' : `due ${fmtDate(inv.dueDate)}`;
 
+  const late = inv.displayStatus === 'Overdue';
+  const sendLabel = s === 'Draft' ? 'Send invoice' : late ? 'Send reminder' : 'Re-send';
   const actions = [
     s === 'Draft' && `<button class="btn" onclick="showForm('${n}')">${ic('edit')}Edit</button>`,
+    `<button class="btn" onclick="showForm('', '${n}')">${ic('copy')}Duplicate</button>`,
     `<button class="btn" onclick="doPdf('${n}')">${ic('down')}PDF</button>`,
-    open && `<button class="btn primary" onclick="doSend('${n}', ${s === 'Sent'})">${ic('send')}${s === 'Draft' ? 'Send invoice' : 'Re-send'}</button>`,
+    s === 'Draft' && `<button class="btn" onclick="doMarkSent('${n}')">${ic('check')}Mark as sent</button>`,
+    open && `<button class="btn primary" onclick="doSend('${n}', '${sendLabel}')">${ic('send')}${sendLabel}</button>`,
   ].filter(Boolean).join('');
+  // A Draft no PDF was ever made of can be deleted; anything the client may have seen is Voided (CONTEXT.md: Draft).
+  const removal = s === 'Draft' && !inv.pdfFileId
+    ? `<section><button class="btn danger sm" onclick="doDelete('${n}')">${ic('trash')}Delete draft</button></section>`
+    : open ? `<section><button class="btn danger sm" onclick="doVoid('${n}')">${ic('ban')}Void invoice</button></section>` : '';
 
   const payment = open
     ? `<section class="pay"><h2>Record payment</h2>
@@ -774,7 +792,7 @@ function renderDetail(inv, items) {
       <aside class="facts">
         <section><h2>Activity</h2>${timeline(inv)}</section>
         ${payment}
-        ${open ? `<section><button class="btn danger sm" onclick="doVoid('${n}')">${ic('ban')}Void invoice</button></section>` : ''}
+        ${removal}
       </aside>
     </div>`);
 }
@@ -782,8 +800,9 @@ function renderDetail(inv, items) {
 function timeline(inv) {
   const step = (cls, title, when) => `<li class="${cls}"><b>${title}</b>${when ? `<span>${esc(when)}</span>` : ''}</li>`;
   const out = [step('', 'Draft created', fmtStamp(inv.createdAt))];
-  if (inv.sentAt) out.push(step('', 'Sent to ' + esc(inv.customerEmail || 'customer'), fmtStamp(inv.sentAt)));
-  if (inv.lastSentAt && inv.lastSentAt !== inv.sentAt) out.push(step('', 'Re-sent', fmtStamp(inv.lastSentAt)));
+  // lastSentAt records emails only, so a Sent invoice without one was marked sent by hand.
+  if (inv.sentAt) out.push(step('', inv.lastSentAt ? 'Sent to ' + esc(inv.customerEmail || 'customer') : 'Marked as sent', fmtStamp(inv.sentAt)));
+  if (inv.lastSentAt && inv.lastSentAt !== inv.sentAt) out.push(step('', 'Emailed again', fmtStamp(inv.lastSentAt)));
   if (inv.status === 'Paid') out.push(step('ok', 'Payment recorded', 'paid ' + fmtDate(inv.paidDate)));
   else if (inv.status === 'Void') out.push(step('', 'Voided', ''));
   else if (inv.displayStatus === 'Overdue') out.push(step('late', 'Payment overdue', 'was due ' + fmtDate(inv.dueDate)));
@@ -797,13 +816,26 @@ async function doPdf(number) {
   flash('PDF saved to Drive');
 }
 
-async function doSend(number, resend) {
+async function doSend(number, label) {
   if (state.boot.needsSetup) return flash('Add your business and bank details in Settings before sending invoices.', true);
-  if (!confirm(`${resend ? 'Re-send' : 'Send'} ${number} by email?`)) return;
+  if (!confirm(label === 'Send reminder' ? `Email a payment reminder for ${number}?` : `${label === 'Re-send' ? 'Re-send' : 'Send'} ${number} by email?`)) return;
   await run('sendInvoice', number);
   state.invoices = null;
   flash('Email sent');
   showDetail(number);
+}
+
+async function doMarkSent(number) {
+  if (!confirm(`Mark ${number} as sent? Use this when you sent the PDF another way, such as WhatsApp. No email goes out, and the invoice can no longer be edited.`)) return;
+  doAction('markSent', number);
+}
+
+async function doDelete(number) {
+  if (!confirm(`Delete draft ${number}? This can't be undone.`)) return;
+  await run('deleteDraft', number);
+  state.invoices = null;
+  flash('Deleted ' + number);
+  showList();
 }
 
 async function doVoid(number) {
@@ -820,6 +852,8 @@ async function doAction(fn, number, ...args) {
 // ---------- settings ----------
 
 const PLACEHOLDERS = ['number', 'total', 'due', 'customer', 'company']; // mirrors calc.js; the server re-checks on save
+const REMINDER_PLACEHOLDERS = PLACEHOLDERS.concat('daysLate');
+const TEMPLATE_FIELDS = { emailSubject: PLACEHOLDERS, emailBody: PLACEHOLDERS, reminderSubject: REMINDER_PLACEHOLDERS, reminderBody: REMINDER_PLACEHOLDERS };
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 
 /** Mirrors calc.js accentColors for the live preview; the PDF uses the server's copy. */
@@ -835,7 +869,7 @@ function accentColors(hex) {
 }
 
 function checkPlaceholders(el) {
-  const bad = [...el.value.matchAll(/\{\{([^}]*)\}\}/g)].map((m) => m[1]).filter((k) => !PLACEHOLDERS.includes(k));
+  const bad = [...el.value.matchAll(/\{\{([^}]*)\}\}/g)].map((m) => m[1]).filter((k) => !TEMPLATE_FIELDS[el.name].includes(k));
   el.setCustomValidity(bad.length ? `Unknown placeholder {{${bad[0]}}}. Use the buttons below to insert one.` : '');
 }
 
@@ -845,7 +879,7 @@ async function showSettings() {
   const s = await run('getSettings');
   const v = (k) => esc(s[k]);
   const accent = HEX_RE.test(s.accentColor) ? s.accentColor.toLowerCase() : '#5b47e0'; // unset on older sheets
-  const chips = (field) => `<div class="chips" data-for="${field}">Insert ${PLACEHOLDERS.map((k) =>
+  const chips = (field) => `<div class="chips" data-for="${field}">Insert ${TEMPLATE_FIELDS[field].map((k) =>
     `<button type="button" class="btn sm" data-ph="${k}">{{${k}}}</button>`).join('')}</div>`;
   view(`
     <div class="pagehead"><div><h1>Settings</h1>
@@ -923,6 +957,16 @@ async function showSettings() {
               <label class="f">Message <textarea name="emailBody" rows="8" required>${v('emailBody')}</textarea></label>
               ${chips('emailBody')}
             </div>
+            <div class="withchips">
+              <label class="f">Reminder subject <small>Used instead when you email an overdue invoice.</small>
+                <input name="reminderSubject" required value="${v('reminderSubject')}"></label>
+              ${chips('reminderSubject')}
+            </div>
+            <div class="withchips">
+              <label class="f">Reminder message <small>{{daysLate}} becomes e.g. “12 days”.</small>
+                <textarea name="reminderBody" rows="6" required>${v('reminderBody')}</textarea></label>
+              ${chips('reminderBody')}
+            </div>
             <label class="f">CC <small>Optional. Separate several addresses with commas.</small>
               <input name="emailCc" type="email" multiple autocomplete="off" value="${v('emailCc')}"></label>
           </div>
@@ -998,7 +1042,7 @@ async function showSettings() {
   f.oninput = (e) => {
     if (e.target === pick) f.accentColor.value = pick.value;
     if (e.target === pick || e.target.name === 'accentColor') paintAccent();
-    if (e.target.name === 'emailSubject' || e.target.name === 'emailBody') checkPlaceholders(e.target);
+    if (TEMPLATE_FIELDS[e.target.name]) checkPlaceholders(e.target);
     const err = e.target.closest('label') && e.target.closest('label').querySelector('.ferr');
     if (err && e.target.checkValidity()) err.remove();
     markDirty();
@@ -1006,8 +1050,7 @@ async function showSettings() {
 
   f.onsubmit = async (e) => {
     e.preventDefault();
-    checkPlaceholders(f.emailSubject);
-    checkPlaceholders(f.emailBody);
+    Object.keys(TEMPLATE_FIELDS).forEach((k) => checkPlaceholders(f[k]));
     if (!checkForm(f)) return;
     const p = Object.fromEntries(new FormData(f));
     p.logoAction = logo.action;

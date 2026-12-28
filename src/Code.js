@@ -1,5 +1,5 @@
 // Server side: web app entry, sheet storage, invoice actions.
-// Depends on calc.js (computeTotals, nextInvoiceNumber, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate,
+// Depends on calc.js (computeTotals, draftNumber, daysLate, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate,
 // validateSettings, checkLogo, accentColors) and PdfDoc.js (renderInvoicePdf_).
 
 const SHEETS = {
@@ -34,6 +34,8 @@ const DEFAULT_SETTINGS = [
   ['emailCc', ''],
   ['companyPhone', ''],
   ['accentColor', '#5b47e0'],
+  ['reminderSubject', 'Reminder: invoice {{number}} is overdue'],
+  ['reminderBody', 'Hi {{customer}},\n\nA reminder that invoice {{number}} for {{total}} was due {{due}} and is now {{daysLate}} overdue. The invoice is attached again.\n\nThank you,\n{{company}}'],
 ];
 
 // ---------- web app ----------
@@ -133,8 +135,9 @@ function now_() {
   return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
 }
 
+/** Settings rows over the defaults, so keys added after install (e.g. reminderBody) still have a value. */
 function settings_() {
-  const s = {};
+  const s = Object.fromEntries(DEFAULT_SETTINGS);
   readAll_('Settings').forEach((r) => (s[r.key] = r.value));
   return s;
 }
@@ -196,7 +199,7 @@ function needsSetup_(s) {
 function getSettings() {
   const s = settings_();
   const out = {};
-  DEFAULT_SETTINGS.forEach(([k]) => (out[k] = s[k] === undefined ? '' : String(s[k])));
+  DEFAULT_SETTINGS.forEach(([k]) => (out[k] = String(s[k])));
   delete out.logoFileId;
   try {
     out.logo = logoDataUri_(s.logoFileId);
@@ -296,7 +299,7 @@ function getInvoice(number) {
   };
 }
 
-/** Create (no number) or update a Draft. Totals are always recomputed here. */
+/** Create (no number) or update a Draft. Totals are always recomputed here. Returns the number, which a year change may alter. */
 function saveInvoice(p) {
   validateDates(p.issueDate, p.dueDate);
   const totals = computeTotals(p.items, p.taxPct, p.discount);
@@ -306,13 +309,11 @@ function saveInvoice(p) {
       inv = findInvoice_(p.number);
       if (inv.status !== 'Draft') throw new Error('Only Draft invoices can be edited.');
     } else {
-      const numbers = readAll_('Invoices').map((r) => r.number);
-      inv = {
-        number: nextInvoiceNumber(numbers, p.issueDate.slice(0, 4)),
-        status: 'Draft',
-        createdAt: now_(),
-      };
+      inv = { status: 'Draft', createdAt: now_() };
     }
+    const oldNumber = inv.number || '';
+    const numbers = readAll_('Invoices').map((r) => r.number);
+    inv.number = draftNumber(oldNumber, p.issueDate, !!inv.pdfFileId, numbers);
     Object.assign(inv, {
       customerId: p.customerId,
       issueDate: p.issueDate,
@@ -326,15 +327,22 @@ function saveInvoice(p) {
     });
     snapshotCustomer_(inv);
     writeRow_('Invoices', inv);
+    deleteItems_(oldNumber);
     replaceItems_(inv.number, totals.lines);
     return inv.number;
   });
 }
 
-function replaceItems_(number, lines) {
+function deleteItems_(number) {
+  if (!number) return;
   const sh = sheet_('InvoiceItems');
   // Delete bottom-up so row indexes stay valid.
   itemsOf_(number).map((r) => r._row).sort((a, b) => b - a).forEach((row) => sh.deleteRow(row));
+}
+
+/** Writes a Draft's lines; any old lines were removed by deleteItems_ first. */
+function replaceItems_(number, lines) {
+  const sh = sheet_('InvoiceItems');
   const rows = lines.map((l) => toRow_('InvoiceItems', Object.assign({ invoiceNumber: number }, l)));
   sh.getRange(nextRows_(sh, rows.length), 1, rows.length, rows[0].length).setValues(rows);
 }
@@ -389,6 +397,8 @@ function sendInvoice(number) {
     if (inv.status === 'Draft') snapshotCustomer_(inv);
     if (!inv.customerEmail) throw new Error('Customer has no email address.');
 
+    const today = today_();
+    const reminder = effectiveStatus(inv.status, inv.dueDate, today) === 'Overdue';
     const pdf = buildPdf_(inv);
     const vars = {
       number: inv.number,
@@ -396,12 +406,13 @@ function sendInvoice(number) {
       due: inv.dueDate,
       customer: inv.customerName,
       company: s.companyName,
+      daysLate: daysLate(inv.dueDate, today),
     };
     MailApp.sendEmail({
       to: inv.customerEmail,
       cc: s.emailCc || undefined,
-      subject: fillTemplate(s.emailSubject, vars),
-      body: fillTemplate(s.emailBody, vars),
+      subject: fillTemplate(reminder ? s.reminderSubject : s.emailSubject, vars),
+      body: fillTemplate(reminder ? s.reminderBody : s.emailBody, vars),
       name: s.companyName || undefined,
       attachments: [pdf.getBlob()],
     });
@@ -414,6 +425,33 @@ function sendInvoice(number) {
     inv.lastSentAt = ts;
     writeRow_('Invoices', inv);
     return publicInvoice_(inv);
+  });
+}
+
+/**
+ * Draft -> Sent without email, for invoices delivered another way (e.g. the PDF on WhatsApp).
+ * lastSentAt stays blank: it records only emails.
+ */
+function markSent(number) {
+  return withLock_(() => {
+    const inv = findInvoice_(number);
+    if (inv.status !== 'Draft') throw new Error(`Cannot mark a ${inv.status} invoice as sent.`);
+    snapshotCustomer_(inv);
+    inv.status = 'Sent';
+    inv.sentAt = now_();
+    writeRow_('Invoices', inv);
+    return publicInvoice_(inv);
+  });
+}
+
+/** Removes a Draft no PDF was ever made of; its number is freed. Anything with a PDF must be Voided instead. */
+function deleteDraft(number) {
+  withLock_(() => {
+    const inv = findInvoice_(number);
+    if (inv.status !== 'Draft') throw new Error('Only Draft invoices can be deleted.');
+    if (inv.pdfFileId) throw new Error(`${number} has a PDF the client may have seen. Void it instead.`);
+    deleteItems_(number);
+    sheet_('Invoices').deleteRow(inv._row);
   });
 }
 

@@ -17,7 +17,7 @@ A tool with no SaaS subscription and no third-party data store. The owner's own 
 
 ## Operating Context
 - The web app is a private Apps Script deployment, reachable only by the owner's Google account.
-- The workflow: create a Draft, then generate the PDF or send it by email, then mark it Paid once the bank transfer shows up. Overdue is derived from the due date.
+- The workflow: create a Draft, then send it by email or share the PDF another way and mark it sent, then mark it Paid once the bank transfer shows up. Overdue is derived from the due date; overdue invoices are chased by hand with a reminder email.
 - The client only ever sees the PDF invoice and the email. They never see the web app.
 
 ## Capabilities and Constraints

@@ -44,9 +44,28 @@ function nextInvoiceNumber(existingNumbers, year) {
   return prefix + String(max + 1).padStart(4, '0');
 }
 
+/**
+ * The Invoice Number a Draft should have for its issue date (CONTEXT.md: Invoice Number).
+ * Keeps the current number while the year matches; otherwise the next number of the new year,
+ * unless a PDF was ever made, since the client may have seen the old number.
+ */
+function draftNumber(current, issueDate, hadPdf, existingNumbers) {
+  const year = String(issueDate).slice(0, 4);
+  if (current && String(current).startsWith(`INV-${year}-`)) return current;
+  assert_(!current || !hadPdf,
+    `${current} already has a PDF the client may have seen, so its year can't change. Void it and duplicate it instead.`);
+  return nextInvoiceNumber(existingNumbers, year);
+}
+
 /** Overdue is derived, never stored. Dates are yyyy-MM-dd strings. */
 function effectiveStatus(status, dueDate, today) {
   return status === 'Sent' && dueDate && dueDate < today ? 'Overdue' : status;
+}
+
+/** "1 day" / "12 days" between two yyyy-MM-dd dates, for the {{daysLate}} placeholder. */
+function daysLate(dueDate, today) {
+  const n = Math.round((Date.parse(today) - Date.parse(dueDate)) / 864e5);
+  return `${n} day${n === 1 ? '' : 's'}`;
 }
 
 function addDays(dateStr, days) {
@@ -75,14 +94,15 @@ function fillTemplate(tpl, vars) {
 // ---------- settings ----------
 
 const PLACEHOLDERS = ['number', 'total', 'due', 'customer', 'company'];
+const REMINDER_PLACEHOLDERS = PLACEHOLDERS.concat('daysLate');
 const EMAIL_RE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 const PHONE_RE = /^[0-9+\-() ]{6,20}$/;
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const DEFAULT_ACCENT = '#5b47e0';
 
 /** Names inside {{...}} that fillTemplate would leave unfilled (and so send to the client literally). */
-function unknownPlaceholders(tpl) {
-  return [...String(tpl || '').matchAll(/\{\{([^}]*)\}\}/g)].map((m) => m[1]).filter((k) => !PLACEHOLDERS.includes(k));
+function unknownPlaceholders(tpl, allowed = PLACEHOLDERS) {
+  return [...String(tpl || '').matchAll(/\{\{([^}]*)\}\}/g)].map((m) => m[1]).filter((k) => !allowed.includes(k));
 }
 
 /** Validates the editable Settings (logo aside); returns cleaned values or throws on the first problem. */
@@ -98,6 +118,8 @@ function validateSettings(p) {
     termDays: Number(text('termDays')),
     emailSubject: text('emailSubject'),
     emailBody: text('emailBody'),
+    reminderSubject: text('reminderSubject'),
+    reminderBody: text('reminderBody'),
     emailCc: text('emailCc').split(',').map((x) => x.trim()).filter(Boolean).join(', '),
     accentColor: text('accentColor').toLowerCase(),
   };
@@ -112,9 +134,16 @@ function validateSettings(p) {
   assert_(!s.emailCc || s.emailCc.split(', ').every((x) => EMAIL_RE.test(x)), 'CC must be valid email addresses, separated by commas.');
   assert_(s.emailSubject, 'Email subject is required.');
   assert_(s.emailBody, 'Email body is required.');
-  [['emailSubject', 'subject'], ['emailBody', 'body']].forEach(([k, name]) => {
-    const bad = unknownPlaceholders(s[k]);
-    assert_(!bad.length, `Unknown placeholder {{${bad[0]}}} in email ${name}.`);
+  assert_(s.reminderSubject, 'Reminder subject is required.');
+  assert_(s.reminderBody, 'Reminder message is required.');
+  [
+    ['emailSubject', 'email subject', PLACEHOLDERS],
+    ['emailBody', 'email body', PLACEHOLDERS],
+    ['reminderSubject', 'reminder subject', REMINDER_PLACEHOLDERS],
+    ['reminderBody', 'reminder message', REMINDER_PLACEHOLDERS],
+  ].forEach(([k, name, allowed]) => {
+    const bad = unknownPlaceholders(s[k], allowed);
+    assert_(!bad.length, `Unknown placeholder {{${bad[0]}}} in ${name}.`);
   });
   return s;
 }
@@ -161,6 +190,6 @@ function checkLogo(type, bytes) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { computeTotals, nextInvoiceNumber, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate,
+  module.exports = { computeTotals, nextInvoiceNumber, draftNumber, daysLate, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate,
     unknownPlaceholders, validateSettings, checkLogo, accentColors };
 }

@@ -68,6 +68,19 @@ test('nextInvoiceNumber resets yearly and ignores other years', () => {
   assert.equal(c.nextInvoiceNumber(['INV-2025-0050'], 2026), 'INV-2026-0001');
 });
 
+test('draftNumber keeps the number in its year, renumbers on a year change, blocks it once a PDF exists', () => {
+  const nums = ['INV-2026-0012', 'INV-2027-0001'];
+  assert.equal(c.draftNumber('', '2026-12-30', false, nums), 'INV-2026-0013');
+  assert.equal(c.draftNumber('INV-2026-0012', '2026-12-31', true, nums), 'INV-2026-0012');
+  assert.equal(c.draftNumber('INV-2026-0012', '2027-01-03', false, nums), 'INV-2027-0002');
+  assert.throws(() => c.draftNumber('INV-2026-0012', '2027-01-03', true, nums), /Void it and duplicate/);
+});
+
+test('daysLate pluralises', () => {
+  assert.equal(c.daysLate('2026-12-27', '2026-12-28'), '1 day');
+  assert.equal(c.daysLate('2026-12-10', '2027-01-01'), '22 days');
+});
+
 test('effectiveStatus derives Overdue only from Sent', () => {
   assert.equal(c.effectiveStatus('Sent', '2026-11-01', '2026-11-30'), 'Overdue');
   assert.equal(c.effectiveStatus('Sent', '2026-11-30', '2026-11-30'), 'Sent');
@@ -87,6 +100,7 @@ const goodSettings = {
   companyName: ' Acme ', companyAddress: '', companyEmail: '', bankDetails: 'BCA 123',
   taxPct: '11', termDays: '14', emailSubject: 'Invoice {{number}}', emailBody: 'Hi {{customer}}, {{total}} due {{due}}. {{company}}',
   emailCc: 'a@x.co ,b@y.id', companyPhone: '', accentColor: '#5B47E0',
+  reminderSubject: 'Reminder: {{number}}', reminderBody: '{{number}} is {{daysLate}} overdue.',
 };
 
 test('validateSettings trims and normalises', () => {
@@ -113,6 +127,9 @@ test('validateSettings rejects bad values and unknown placeholders', () => {
   bad({ emailSubject: '' }, /subject is required/);
   bad({ emailBody: 'Total {{totl}}' }, /\{\{totl\}\} in email body/);
   bad({ emailSubject: 'Inv {{ number }}' }, /\{\{ number \}\} in email subject/);
+  bad({ reminderBody: '' }, /Reminder message is required/);
+  bad({ emailBody: 'Late {{daysLate}}' }, /\{\{daysLate\}\} in email body/);
+  bad({ reminderSubject: 'Late {{late}}' }, /\{\{late\}\} in reminder subject/);
   bad({ companyPhone: '0812' }, /Phone/);
   bad({ companyPhone: 'call me 0812345' }, /Phone/);
   bad({ accentColor: 'red' }, /Accent colour/);
