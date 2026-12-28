@@ -8,6 +8,7 @@ A small invoice manager built on Google Sheets and Apps Script. The spreadsheet 
 - Email the PDF to the customer from your Gmail account
 - Status: Draft → Sent → Paid, plus Void; Overdue is derived from the due date
 - IDR amounts, one invoice-level tax % (default 11%)
+- Discounts: a % per line item, plus a fixed rupiah amount off the whole invoice; tax is charged after both
 
 ## Setup
 
@@ -77,7 +78,7 @@ clasp update-deployment <deploymentId>
 
 ## Tests
 
-The money, numbering and overdue logic lives in `src/calc.js` and runs under Node:
+The money (discounts, tax), numbering and overdue logic lives in `src/calc.js` and runs under Node:
 
 ```sh
 node --test calc.test.js
@@ -97,4 +98,4 @@ node --test calc.test.js
 
 - Gmail sending is capped by Google (about 100 recipients/day on a personal account).
 - Every action reads whole sheets; fine up to a few thousand invoices.
-- Not included: partial payments, discounts, multiple currencies, recurring invoices, dashboard.
+- Not included: partial payments, multiple currencies, recurring invoices, dashboard.

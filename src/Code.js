@@ -7,10 +7,11 @@ const SHEETS = {
   Invoices: [
     'number', 'customerId', 'customerName', 'customerEmail', 'customerAddress',
     'issueDate', 'dueDate', 'taxPct', 'subtotal', 'tax', 'total', 'status', 'notes',
-    'sentAt', 'lastSentAt', 'paidDate', 'pdfFileId', 'createdAt',
+    'sentAt', 'lastSentAt', 'paidDate', 'pdfFileId', 'createdAt', 'discount',
   ],
-  InvoiceItems: ['invoiceNumber', 'description', 'qty', 'unitPrice', 'amount'],
+  InvoiceItems: ['invoiceNumber', 'description', 'qty', 'unitPrice', 'amount', 'discountPct'],
 };
+// Columns are positional: only ever append, never insert or reorder (docs/adr/0001).
 
 // Columns kept as plain text so Sheets doesn't turn them into Date objects.
 const TEXT_COLS = {
@@ -46,9 +47,10 @@ function doGet() {
 function setup() {
   const ss = SpreadsheetApp.getActive();
   Object.keys(SHEETS).forEach((name) => {
-    if (ss.getSheetByName(name)) return;
-    const sh = ss.insertSheet(name);
     const headers = SHEETS[name];
+    const existing = ss.getSheetByName(name);
+    if (existing) return labelNewColumns_(existing, headers);
+    const sh = ss.insertSheet(name);
     sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
     sh.setFrozenRows(1);
     (TEXT_COLS[name] || []).forEach((col) => sh.getRange(1, headers.indexOf(col) + 1, sh.getMaxRows()).setNumberFormat('@'));
@@ -56,6 +58,16 @@ function setup() {
   });
   const blank = ss.getSheetByName('Sheet1');
   if (blank && ss.getSheets().length > 1 && blank.getLastRow() === 0) ss.deleteSheet(blank);
+}
+
+/** Labels appended columns on an existing sheet; old rows stay blank (= zero). */
+function labelNewColumns_(sh, headers) {
+  const missingCols = headers.length - sh.getMaxColumns();
+  if (missingCols > 0) sh.insertColumnsAfter(sh.getMaxColumns(), missingCols);
+  const have = sh.getRange(1, 1, 1, headers.length).getValues()[0];
+  headers.forEach((h, j) => {
+    if (have[j] === '') sh.getRange(1, j + 1).setValue(h).setFontWeight('bold');
+  });
 }
 
 // ---------- storage helpers ----------
@@ -211,7 +223,7 @@ function getInvoice(number) {
 /** Create (no number) or update a Draft. Totals are always recomputed here. */
 function saveInvoice(p) {
   validateDates(p.issueDate, p.dueDate);
-  const totals = computeTotals(p.items, p.taxPct);
+  const totals = computeTotals(p.items, p.taxPct, p.discount);
   return withLock_(() => {
     let inv;
     if (p.number) {
@@ -232,6 +244,7 @@ function saveInvoice(p) {
       notes: String(p.notes || ''),
       taxPct: totals.taxPct,
       subtotal: totals.subtotal,
+      discount: totals.discount,
       tax: totals.tax,
       total: totals.total,
     });

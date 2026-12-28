@@ -6,8 +6,11 @@ function assert_(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
-/** Validates lines + tax and returns server-authoritative totals (whole rupiah). */
-function computeTotals(items, taxPct) {
+/**
+ * Validates lines, discounts and tax; returns server-authoritative totals (whole rupiah).
+ * Line Discount (%) -> Subtotal -> Invoice Discount (Rp) -> tax on the Taxable Amount. Blank discounts = 0.
+ */
+function computeTotals(items, taxPct, discount) {
   assert_(Array.isArray(items) && items.length > 0, 'Invoice needs at least one line item.');
   taxPct = Number(taxPct);
   assert_(Number.isFinite(taxPct) && taxPct >= 0 && taxPct <= 100, 'Tax % must be between 0 and 100.');
@@ -15,14 +18,21 @@ function computeTotals(items, taxPct) {
     const description = String(it.description || '').trim();
     const qty = Number(it.qty);
     const unitPrice = Number(it.unitPrice);
+    const discountPct = Number(it.discountPct || 0);
     assert_(description, `Line ${i + 1}: description is required.`);
     assert_(Number.isFinite(qty) && qty > 0, `Line ${i + 1}: quantity must be greater than 0.`);
     assert_(Number.isInteger(unitPrice) && unitPrice >= 0, `Line ${i + 1}: unit price must be a whole rupiah amount.`);
-    return { description, qty, unitPrice, amount: Math.round(qty * unitPrice) };
+    assert_(Number.isFinite(discountPct) && discountPct >= 0 && discountPct <= 100, `Line ${i + 1}: discount must be between 0 and 100%.`);
+    // Net amount, rounded once. (100 - pct) / 100 keeps whole-percent cases exact in floating point.
+    return { description, qty, unitPrice, discountPct, amount: Math.round((qty * unitPrice * (100 - discountPct)) / 100) };
   });
   const subtotal = lines.reduce((s, l) => s + l.amount, 0);
-  const tax = Math.round((subtotal * taxPct) / 100);
-  return { lines, taxPct, subtotal, tax, total: subtotal + tax };
+  discount = Number(discount || 0);
+  assert_(Number.isInteger(discount) && discount >= 0, 'Invoice discount must be a whole rupiah amount.');
+  assert_(discount <= subtotal, 'Invoice discount cannot exceed subtotal.');
+  const taxable = subtotal - discount;
+  const tax = Math.round((taxable * taxPct) / 100);
+  return { lines, taxPct, subtotal, discount, tax, total: taxable + tax };
 }
 
 /** Next number for the year, e.g. INV-2026-0001. Yearly reset. */

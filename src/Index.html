@@ -120,8 +120,8 @@ function renderList() {
 
 async function showForm(number) {
   const b = state.boot;
-  let inv = { customerId: '', issueDate: b.today, dueDate: addDays(b.today, b.termDays), taxPct: b.taxPct, notes: '' };
-  let items = [{ description: '', qty: 1, unitPrice: 0 }];
+  let inv = { customerId: '', issueDate: b.today, dueDate: addDays(b.today, b.termDays), taxPct: b.taxPct, discount: 0, notes: '' };
+  let items = [{ description: '', qty: 1, unitPrice: 0, discountPct: 0 }];
   if (number) ({ invoice: inv, items } = await run('getInvoice', number));
 
   $app.innerHTML = `
@@ -136,14 +136,17 @@ async function showForm(number) {
         <label>Issue date <input type="date" name="issueDate" required value="${esc(inv.issueDate)}"></label>
         <label>Due date <input type="date" name="dueDate" required value="${esc(inv.dueDate)}"></label>
         <label>Tax % <input type="number" name="taxPct" min="0" max="100" step="any" required value="${esc(inv.taxPct)}"></label>
+        <label>Invoice discount (Rp) <input type="number" name="discount" min="0" step="1" value="${esc(inv.discount || 0)}"></label>
       </div>
       <table class="items" style="margin-top:1rem">
-        <thead><tr><th>Description</th><th style="width:7rem">Qty</th><th style="width:11rem">Unit price (Rp)</th><th class="num" style="width:10rem">Amount</th><th style="width:3rem"></th></tr></thead>
+        <thead><tr><th>Description</th><th style="width:7rem">Qty</th><th style="width:11rem">Unit price (Rp)</th><th style="width:6rem">Disc %</th><th class="num" style="width:10rem">Amount</th><th style="width:3rem"></th></tr></thead>
         <tbody id="lines"></tbody>
       </table>
       <button type="button" class="secondary outline" onclick="addLine()">+ Add line</button>
       <table style="max-width:22rem;margin-left:auto">
         <tr><td>Subtotal</td><td class="num" id="sub"></td></tr>
+        <tr class="disc"><td>Discount</td><td class="num" id="disc"></td></tr>
+        <tr class="disc"><td>Taxable amount</td><td class="num" id="taxable"></td></tr>
         <tr><td>Tax</td><td class="num" id="tax"></td></tr>
         <tr><th>Total</th><th class="num" id="tot"></th></tr>
       </table>
@@ -171,6 +174,7 @@ async function showForm(number) {
       issueDate: f.issueDate.value,
       dueDate: f.dueDate.value,
       taxPct: Number(f.taxPct.value),
+      discount: Number(f.discount.value),
       notes: f.notes.value,
       items: readLines(),
     };
@@ -187,12 +191,13 @@ function fillCustomers(selectedId) {
     .map((c) => `<option value="${esc(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
 }
 
-function addLine(it = { description: '', qty: 1, unitPrice: 0 }) {
+function addLine(it = { description: '', qty: 1, unitPrice: 0, discountPct: 0 }) {
   const tr = document.createElement('tr');
   tr.innerHTML = `
     <td><input class="d" required aria-label="Description" value="${esc(it.description)}"></td>
     <td><input class="q" type="number" min="0" step="any" required aria-label="Quantity" value="${esc(it.qty)}"></td>
     <td><input class="p" type="number" min="0" step="1" required aria-label="Unit price" value="${esc(it.unitPrice)}"></td>
+    <td><input class="dp" type="number" min="0" max="100" step="any" aria-label="Line discount %" value="${esc(it.discountPct || 0)}"></td>
     <td class="num a"></td>
     <td><button type="button" class="secondary outline" aria-label="Remove line">×</button></td>`;
   tr.querySelector('button').onclick = () => { tr.remove(); recalc(); };
@@ -205,23 +210,30 @@ function readLines() {
     description: tr.querySelector('.d').value,
     qty: Number(tr.querySelector('.q').value),
     unitPrice: Number(tr.querySelector('.p').value),
+    discountPct: Number(tr.querySelector('.dp').value),
   }));
 }
 
-/** Display-only preview; the server recomputes totals on save. */
+/** Display-only preview mirroring calc.js computeTotals; the server recomputes and validates on save. */
 function recalc() {
   const f = document.getElementById('invForm');
   if (!f) return;
   let sub = 0;
   document.querySelectorAll('#lines tr').forEach((tr) => {
-    const amt = Math.round(Number(tr.querySelector('.q').value) * Number(tr.querySelector('.p').value)) || 0;
+    const v = (c) => Number(tr.querySelector(c).value);
+    const amt = Math.round(v('.q') * v('.p') * (100 - v('.dp')) / 100) || 0;
     tr.querySelector('.a').textContent = idr(amt);
     sub += amt;
   });
-  const tax = Math.round(sub * Number(f.taxPct.value || 0) / 100);
+  const disc = Number(f.discount.value) || 0;
+  const taxable = sub - disc;
+  const tax = Math.round(taxable * Number(f.taxPct.value || 0) / 100);
+  document.querySelectorAll('#invForm tr.disc').forEach((tr) => (tr.hidden = disc <= 0));
   document.getElementById('sub').textContent = idr(sub);
+  document.getElementById('disc').textContent = '−' + idr(disc);
+  document.getElementById('taxable').textContent = idr(taxable);
   document.getElementById('tax').textContent = idr(tax);
-  document.getElementById('tot').textContent = idr(sub + tax);
+  document.getElementById('tot').textContent = idr(taxable + tax);
 }
 
 // ---------- customers ----------
@@ -268,6 +280,10 @@ function renderDetail(inv, items) {
     (s === 'Draft' || s === 'Sent') && btn('Void', `doVoid('${n}')`, 'contrast outline'),
   ].filter(Boolean).join('');
 
+  const hasLineDisc = items.some((it) => Number(it.discountPct) > 0);
+  const discount = Number(inv.discount) || 0;
+  const span = hasLineDisc ? 4 : 3;
+
   $app.innerHTML = `
     <div class="actions">${actions}</div>
     <article style="margin-top:1rem">
@@ -278,12 +294,14 @@ function renderDetail(inv, items) {
       <strong>${esc(inv.customerName)}</strong><br>
       <span class="pre">${esc(inv.customerAddress)}</span><br>${esc(inv.customerEmail)}
       <table style="margin-top:1rem">
-        <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>
-        <tbody>${items.map((it) => `<tr><td>${esc(it.description)}</td><td class="num">${esc(it.qty)}</td><td class="num">${idr(it.unitPrice)}</td><td class="num">${idr(it.amount)}</td></tr>`).join('')}</tbody>
+        <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th>${hasLineDisc ? '<th class="num">Disc %</th>' : ''}<th class="num">Amount</th></tr></thead>
+        <tbody>${items.map((it) => `<tr><td>${esc(it.description)}</td><td class="num">${esc(it.qty)}</td><td class="num">${idr(it.unitPrice)}</td>${hasLineDisc ? `<td class="num">${esc(Number(it.discountPct) || 0)}%</td>` : ''}<td class="num">${idr(it.amount)}</td></tr>`).join('')}</tbody>
         <tfoot>
-          <tr><td colspan="3">Subtotal</td><td class="num">${idr(inv.subtotal)}</td></tr>
-          <tr><td colspan="3">Tax (${esc(inv.taxPct)}%)</td><td class="num">${idr(inv.tax)}</td></tr>
-          <tr><th colspan="3">Total</th><th class="num">${idr(inv.total)}</th></tr>
+          <tr><td colspan="${span}">Subtotal</td><td class="num">${idr(inv.subtotal)}</td></tr>
+          ${discount > 0 ? `<tr><td colspan="${span}">Discount</td><td class="num">−${idr(discount)}</td></tr>
+          <tr><td colspan="${span}">Taxable amount</td><td class="num">${idr(inv.subtotal - discount)}</td></tr>` : ''}
+          <tr><td colspan="${span}">Tax (${esc(inv.taxPct)}%)</td><td class="num">${idr(inv.tax)}</td></tr>
+          <tr><th colspan="${span}">Total</th><th class="num">${idr(inv.total)}</th></tr>
         </tfoot>
       </table>
       ${inv.notes ? `<p class="pre"><small>${esc(inv.notes)}</small></p>` : ''}

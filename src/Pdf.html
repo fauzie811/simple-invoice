@@ -49,13 +49,16 @@
     <? if (inv.customerEmail) { ?><br><?= inv.customerEmail ?><? } ?>
   </div>
 
+  <? var hasLineDisc = items.some(function (it) { return Number(it.discountPct) > 0; }); ?>
+  <? var discount = Number(inv.discount) || 0; ?>
   <table class="items">
-    <tr><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr>
+    <tr><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><? if (hasLineDisc) { ?><th class="num">Disc %</th><? } ?><th class="num">Amount</th></tr>
     <? items.forEach(function (it) { ?>
     <tr>
       <td><?= it.description ?></td>
       <td class="num"><?= it.qty ?></td>
       <td class="num"><?= fmt(it.unitPrice) ?></td>
+      <? if (hasLineDisc) { ?><td class="num"><?= Number(it.discountPct) || 0 ?>%</td><? } ?>
       <td class="num"><?= fmt(it.amount) ?></td>
     </tr>
     <? }); ?>
@@ -63,6 +66,10 @@
 
   <table class="totals">
     <tr><td>Subtotal</td><td class="num"><?= fmt(inv.subtotal) ?></td></tr>
+    <? if (discount > 0) { ?>
+    <tr><td>Discount</td><td class="num">&minus;<?= fmt(discount) ?></td></tr>
+    <tr><td>Taxable amount</td><td class="num"><?= fmt(inv.subtotal - discount) ?></td></tr>
+    <? } ?>
     <tr><td>Tax (<?= inv.taxPct ?>%)</td><td class="num"><?= fmt(inv.tax) ?></td></tr>
     <tr class="grand"><td>Total</td><td class="num"><?= fmt(inv.total) ?></td></tr>
   </table>
