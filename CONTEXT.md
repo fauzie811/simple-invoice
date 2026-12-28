@@ -26,3 +26,9 @@ _Avoid_: Global discount, potongan, invoice markdown
 **Taxable Amount**:
 The subtotal after the Invoice Discount; tax is charged on this, never on the pre-discount figure.
 _Avoid_: DPP, net subtotal, tax base
+
+### Business
+
+**Business Details**:
+The issuer's own name, address, email, logo and bank details as printed on invoices. Always the current values: changing them changes every invoice PDF made afterwards, including re-sends of old invoices.
+_Avoid_: Company settings, profile, sender details

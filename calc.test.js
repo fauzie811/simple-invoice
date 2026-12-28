@@ -82,3 +82,44 @@ test('dates and formatting', () => {
   assert.equal(c.formatIDR(0), 'Rp 0');
   assert.equal(c.fillTemplate('Inv {{number}} {{x}}', { number: 'A' }), 'Inv A {{x}}');
 });
+
+const goodSettings = {
+  companyName: ' Acme ', companyAddress: '', companyEmail: '', bankDetails: 'BCA 123',
+  taxPct: '11', termDays: '14', emailSubject: 'Invoice {{number}}', emailBody: 'Hi {{customer}}, {{total}} due {{due}}. {{company}}',
+  emailCc: 'a@x.co ,b@y.id',
+};
+
+test('validateSettings trims and normalises', () => {
+  const s = c.validateSettings(goodSettings);
+  assert.equal(s.companyName, 'Acme');
+  assert.equal(s.taxPct, 11);
+  assert.equal(s.termDays, 14);
+  assert.equal(s.emailCc, 'a@x.co, b@y.id');
+  assert.equal(c.validateSettings({ ...goodSettings, taxPct: '0', termDays: '0', emailCc: '' }).taxPct, 0);
+});
+
+test('validateSettings rejects bad values and unknown placeholders', () => {
+  const bad = (patch, re) => assert.throws(() => c.validateSettings({ ...goodSettings, ...patch }), re);
+  bad({ companyName: '  ' }, /Business name/);
+  bad({ bankDetails: '' }, /Bank details/);
+  bad({ taxPct: '' }, /Tax/);
+  bad({ taxPct: '100.5' }, /Tax/);
+  bad({ termDays: '1.5' }, /whole number/);
+  bad({ termDays: '366' }, /whole number/);
+  bad({ companyEmail: 'nope' }, /Business email/);
+  bad({ emailCc: 'a@x.co, nope' }, /CC/);
+  bad({ emailSubject: '' }, /subject is required/);
+  bad({ emailBody: 'Total {{totl}}' }, /\{\{totl\}\} in email body/);
+  bad({ emailSubject: 'Inv {{ number }}' }, /\{\{ number \}\} in email subject/);
+});
+
+test('checkLogo accepts PNG/JPG up to 1 MB by their first bytes', () => {
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d];
+  const jpgSigned = [-1, -40, -1, 0]; // Apps Script byte arrays are signed
+  assert.doesNotThrow(() => c.checkLogo('image/png', png));
+  assert.doesNotThrow(() => c.checkLogo('image/jpeg', jpgSigned));
+  assert.throws(() => c.checkLogo('image/png', jpgSigned), /PNG or JPG/);
+  assert.throws(() => c.checkLogo('image/gif', png), /PNG or JPG/);
+  const big = Object.assign(new Array(1024 * 1024 + 1).fill(0), png);
+  assert.throws(() => c.checkLogo('image/png', big), /1 MB/);
+});

@@ -294,7 +294,7 @@ Restrained and solid: 34px tall, 8px radius, 14px/500 type, a 6px gap to a 16px 
 ### Inputs / Fields
 - **Style:** 36px tall, white, strong hairline border, 8px radius, hairline lift, 10px side padding. Labels stack above with a 6px gap (13px/500).
 - **Hover / Focus:** on hover the border darkens. On focus the border turns violet and the 3px violet ring appears.
-- **Invalid:** the border turns red, either after the user interacts (`:user-invalid`) or after a failed submit marks all fields touched. The error message itself goes to the error toast.
+- **Invalid:** the border turns red, either after the user interacts (`:user-invalid`) or after a failed submit marks all fields touched. On the invoice form the message goes to the error toast; on Settings each field's message sits under it in 12px red.
 - **Money input:** a muted 13px "Rp" affix inside the field, 34px left padding, right-aligned tabular digits. It accepts `1500000` or `1.500.000` and reformats with dots on blur. Number inputs hide their spinners.
 - **Select:** native and appearance-reset, with an inline SVG chevron (muted, stroke 2) at the right and 32px right padding.
 - **Search:** a field with a 16px search icon inset at the left and 34px left padding.
@@ -323,6 +323,12 @@ A 300px panel split into hairline sections (18/20 padding): Activity, then Recor
 ### Form Sheet and Savebar
 One 12px panel. Each section has 24px padding, a 15px title, and a hairline between sections. Line items use a separated table with 6px row spacing, fixed numeric column widths and a live right-aligned amount. A ghost "Add line" sits under the lines. The totals table mirrors the document's. The savebar is sticky at the bottom, full-bleed to the main padding, and frosted. It shows a muted "Total" with a 15px tabular figure on the left, and Cancel and the primary Save on the right.
 
+### Settings Page
+The same Form Sheet with four sections: Business, Payment, Invoice defaults and Email. Fields sit in a 640px column, with pairs on a two-column grid that stacks below 680px. A muted lede under the h1 says that changes apply to every PDF from now on. The logo field is a 128×64 dashed, sunk 8px box showing the logo or "No logo", beside small Upload/Replace and ghost Remove buttons and a 12px muted hint that turns red for a rejected file. Under the email subject and message, small buttons insert each placeholder at the cursor. The savebar's left side reads "No changes" or "Unsaved changes", and Save stays disabled until something changes. Leaving the invoice form or Settings with unsaved changes asks "Discard changes?".
+
+### Setup Banner
+On Home, while the Business Details are still the install placeholders: a 12px panel in accent-soft with a hairline border, a violet alert icon, one 500-weight sentence and a small "Open Settings" button on the right.
+
 ### Dialog
 A native `<dialog>`: 12px radius, max 440px wide, Float shadow, and a backdrop of ink at 38%. The form is padded 24px with 14px gaps, a 15px title, and a right-aligned footer (Cancel, then primary).
 
@@ -330,7 +336,7 @@ A native `<dialog>`: 12px radius, max 440px wide, Float shadow, and a backdrop o
 Fixed bottom-right (20px inset), max 380px, 8px radius, ink background with white 500 text, a leading check icon, and the Float shadow. It slides up 8px and fades in over 200ms ease-out. The error variant is red with an alert icon and stays for 8s, compared with 3s for success. It is announced through `role="status"` / `aria-live="polite"`.
 
 ### Navigation
-Sidebar items are 34px tall with 6px radius, muted 14px/500 text and a 16px icon. Hover gives a slightly darker grey. The current item becomes a white chip with a hairline ring and hairline lift. External links get a trailing faint 13px arrow. Below 680px only the icons remain.
+Items: Invoices, Settings, then the external Spreadsheet link. Sidebar items are 34px tall with 6px radius, muted 14px/500 text and a 16px icon. Hover gives a slightly darker grey. The current item becomes a white chip with a hairline ring and hairline lift. External links get a trailing faint 13px arrow. Below 680px only the icons remain.
 
 ### Icons
 Inline SVG only, using Lucide geometry: a 24-unit viewBox drawn at 16px, `stroke: currentColor`, stroke width 1.75, round caps and joins, no fill, and `aria-hidden`. The set covers plus, search, back, send, download, edit, check, x, ban, undo and alert, plus the nav document, grid and external-arrow icons.

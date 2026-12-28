@@ -72,6 +72,54 @@ function fillTemplate(tpl, vars) {
   return String(tpl || '').replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vars ? vars[k] : m));
 }
 
+// ---------- settings ----------
+
+const PLACEHOLDERS = ['number', 'total', 'due', 'customer', 'company'];
+const EMAIL_RE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
+
+/** Names inside {{...}} that fillTemplate would leave unfilled (and so send to the client literally). */
+function unknownPlaceholders(tpl) {
+  return [...String(tpl || '').matchAll(/\{\{([^}]*)\}\}/g)].map((m) => m[1]).filter((k) => !PLACEHOLDERS.includes(k));
+}
+
+/** Validates the editable Settings (logo aside); returns cleaned values or throws on the first problem. */
+function validateSettings(p) {
+  const text = (k) => String(p[k] == null ? '' : p[k]).trim();
+  const s = {
+    companyName: text('companyName'),
+    companyAddress: text('companyAddress'),
+    companyEmail: text('companyEmail'),
+    bankDetails: text('bankDetails'),
+    taxPct: Number(text('taxPct')),
+    termDays: Number(text('termDays')),
+    emailSubject: text('emailSubject'),
+    emailBody: text('emailBody'),
+    emailCc: text('emailCc').split(',').map((x) => x.trim()).filter(Boolean).join(', '),
+  };
+  assert_(s.companyName, 'Business name is required.');
+  assert_(s.bankDetails, 'Bank details are required.');
+  assert_(text('taxPct') !== '' && s.taxPct >= 0 && s.taxPct <= 100, 'Tax % must be between 0 and 100.');
+  assert_(text('termDays') !== '' && Number.isInteger(s.termDays) && s.termDays >= 0 && s.termDays <= 365,
+    'Payment terms must be a whole number of days from 0 to 365.');
+  assert_(!s.companyEmail || EMAIL_RE.test(s.companyEmail), 'Business email is not a valid address.');
+  assert_(!s.emailCc || s.emailCc.split(', ').every((x) => EMAIL_RE.test(x)), 'CC must be valid email addresses, separated by commas.');
+  assert_(s.emailSubject, 'Email subject is required.');
+  assert_(s.emailBody, 'Email body is required.');
+  [['emailSubject', 'subject'], ['emailBody', 'body']].forEach(([k, name]) => {
+    const bad = unknownPlaceholders(s[k]);
+    assert_(!bad.length, `Unknown placeholder {{${bad[0]}}} in email ${name}.`);
+  });
+  return s;
+}
+
+/** Accepts a PNG or JPG of at most 1 MB, judged by its first bytes rather than its claimed type. */
+function checkLogo(type, bytes) {
+  const magic = type === 'image/png' ? [0x89, 0x50, 0x4e, 0x47] : type === 'image/jpeg' ? [0xff, 0xd8, 0xff] : null;
+  assert_(magic && magic.every((b, i) => (bytes[i] & 0xff) === b), 'Logo must be a PNG or JPG image.');
+  assert_(bytes.length <= 1024 * 1024, 'Logo must be 1 MB or smaller.');
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { computeTotals, nextInvoiceNumber, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate };
+  module.exports = { computeTotals, nextInvoiceNumber, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate,
+    unknownPlaceholders, validateSettings, checkLogo };
 }

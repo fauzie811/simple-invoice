@@ -53,17 +53,7 @@ Requirements: Node.js and a Google account.
 
    > **Several Google accounts signed in?** The web app only opens for the account that deployed it. If you see a Google Drive "can't open file" page, open the link in a browser profile (or incognito window) signed in only to that account.
 
-5. **Fill in `Settings`** in the spreadsheet:
-
-   | key | meaning |
-   |---|---|
-   | `companyName`, `companyAddress`, `companyEmail` | Shown on the PDF |
-   | `bankDetails` | Payment instructions on the PDF |
-   | `logoFileId` | Drive file ID of a logo image (optional) |
-   | `taxPct` | Default tax % for new invoices |
-   | `termDays` | Default days from issue to due date |
-   | `emailSubject`, `emailBody` | Email templates; placeholders `{{number}}`, `{{total}}`, `{{due}}`, `{{customer}}`, `{{company}}` |
-   | `emailCc` | Address to CC on every invoice email (optional) |
+5. **Open Settings** in the app (sidebar) and fill in your business name, address, email, logo, bank details, default tax and payment terms, and the invoice email. Until the business name and bank details are filled in, the home page shows a reminder and sending is blocked. Email templates can use `{{number}}`, `{{total}}`, `{{due}}`, `{{customer}}` and `{{company}}`; anything else is rejected on save. Settings are stored in the `Settings` tab, which you can still edit by hand.
 
 ## Updating after code changes
 

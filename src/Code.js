@@ -1,5 +1,6 @@
 // Server side: web app entry, sheet storage, invoice actions.
-// Depends on calc.js (computeTotals, nextInvoiceNumber, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate).
+// Depends on calc.js (computeTotals, nextInvoiceNumber, effectiveStatus, addDays, validateDates, formatIDR, fillTemplate,
+// validateSettings, checkLogo).
 
 const SHEETS = {
   Settings: ['key', 'value'],
@@ -176,10 +177,80 @@ function getBootstrap() {
     taxPct: Number(s.taxPct) || 0,
     termDays: Number(s.termDays) || 0,
     companyName: String(s.companyName || ''),
+    needsSetup: needsSetup_(s),
     spreadsheetUrl: SpreadsheetApp.getActive().getUrl(),
     customers: listCustomers(),
   };
 }
+
+/** True while Business Details still hold the install placeholders; Send is blocked until then. */
+function needsSetup_(s) {
+  const defaults = Object.fromEntries(DEFAULT_SETTINGS);
+  return ['companyName', 'bankDetails'].some((k) => !String(s[k] || '').trim() || String(s[k]) === String(defaults[k]));
+}
+
+// ---------- settings ----------
+
+function getSettings() {
+  const s = settings_();
+  const out = {};
+  DEFAULT_SETTINGS.forEach(([k]) => (out[k] = s[k] === undefined ? '' : String(s[k])));
+  delete out.logoFileId;
+  try {
+    out.logo = logoDataUri_(s.logoFileId);
+  } catch (e) {
+    out.logo = ''; // logo file deleted or unreadable: show none
+  }
+  return out;
+}
+
+/**
+ * p: the editable settings, plus logoAction 'keep' | 'remove' | 'replace' and, for replace, logo = { type, base64 }.
+ * Everything is checked before anything is written. Returns a fresh bootstrap.
+ */
+function saveSettings(p) {
+  const values = validateSettings(p);
+  let blob = null;
+  if (p.logoAction === 'replace') {
+    const type = String(p.logo && p.logo.type);
+    const bytes = Utilities.base64Decode(String((p.logo && p.logo.base64) || ''));
+    checkLogo(type, bytes);
+    blob = Utilities.newBlob(bytes, type, type === 'image/png' ? 'logo.png' : 'logo.jpg');
+  }
+  return withLock_(() => {
+    const old = String(settings_().logoFileId || '');
+    const folder = p.logoAction === 'keep' ? null : folder_(['Logo']);
+    if (blob) values.logoFileId = folder.createFile(blob).getId();
+    if (p.logoAction === 'remove') values.logoFileId = '';
+    writeSettings_(values);
+    if (folder && old) trashOwnLogo_(old, folder);
+    return getBootstrap();
+  });
+}
+
+/** Writes key/value rows as plain text, so values like an account number keep their leading zeros. */
+function writeSettings_(values) {
+  const sh = sheet_('Settings');
+  const rows = readAll_('Settings');
+  Object.keys(values).forEach((key) => {
+    const r = rows.find((x) => x.key === key);
+    const row = r ? r._row : nextRows_(sh, 1);
+    sh.getRange(row, 1, 1, 2).setNumberFormat('@').setValues([[key, String(values[key])]]);
+  });
+}
+
+/** Trashes a replaced logo only if this app uploaded it (it sits in Logo/), never a file the user pointed at by hand. */
+function trashOwnLogo_(fileId, folder) {
+  try {
+    const file = DriveApp.getFileById(fileId);
+    const parents = file.getParents();
+    while (parents.hasNext()) if (parents.next().getId() === folder.getId()) return file.setTrashed(true);
+  } catch (e) {
+    // Already gone; nothing to clean up.
+  }
+}
+
+// ---------- customers ----------
 
 function listCustomers() {
   return readAll_('Customers').map(({ _row, ...c }) => c);
@@ -318,12 +389,13 @@ function folder_(path) {
 
 function sendInvoice(number) {
   return withLock_(() => {
+    const s = settings_();
+    if (needsSetup_(s)) throw new Error('Add your business and bank details in Settings before sending invoices.');
     const inv = findInvoice_(number);
     if (inv.status !== 'Draft' && inv.status !== 'Sent') throw new Error(`Cannot send a ${inv.status} invoice.`);
     if (inv.status === 'Draft') snapshotCustomer_(inv);
     if (!inv.customerEmail) throw new Error('Customer has no email address.');
 
-    const s = settings_();
     const pdf = buildPdf_(inv);
     const vars = {
       number: inv.number,
