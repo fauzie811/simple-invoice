@@ -14,7 +14,10 @@
   var DARK = '#16161d';
 ?>
 <style>
-  /* Apps Script's HTML-to-PDF converter: system fonts, plain tables, solid fills only (no flex/grid, web fonts or SVG). */
+  /* Apps Script's HTML-to-PDF converter: system fonts, plain tables, solid fills only (no flex/grid, web fonts or SVG).
+     Cell fills also need the bgcolor attribute: the converter ignores CSS backgrounds on table cells.
+     Colours use the raw (force-printing) scriptlet because the escaping one drops values inside a style block;
+     every value comes from accentColors() (validated hex or constants) or DARK. */
   body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: #16161d; margin: 0; padding: 0; }
   table { border-collapse: collapse; }
   td, th { vertical-align: top; padding: 0; }
@@ -24,35 +27,34 @@
   .brand { padding: 30px 40px 26px; vertical-align: middle; }
   .logo { max-height: 56px; max-width: 200px; }
   .co { font-size: 15pt; font-weight: bold; }
-  .dark { background: <?= DARK ?>; color: #ffffff; padding: 26px 40px 22px 32px; width: 44%; }
+  .dark { background: <?!= DARK ?>; color: #ffffff; padding: 26px 40px 22px 32px; width: 44%; }
   .title { font-size: 26pt; font-weight: bold; letter-spacing: 1px; line-height: 1.1; margin-bottom: 10px; }
   .meta td { padding: 1px 0; font-size: 9pt; }
   .meta td.k { color: #9a9aa6; padding-right: 18px; }
   .stamp { font-weight: bold; letter-spacing: 1px; }
-  .band td { background: <?= colors.accent ?>; color: <?= colors.text ?>; padding: 9px 40px; font-size: 9pt; }
+  .band td { background: <?!= colors.accent ?>; color: <?!= colors.text ?>; padding: 9px 40px; font-size: 9pt; }
   .band.thin td { padding: 0; height: 6px; font-size: 1pt; }
   .wrap { padding: 0 40px; }
-  .h { color: <?= colors.ink ?>; font-size: 8.5pt; font-weight: bold; letter-spacing: 0.8px; margin-bottom: 4px; }
+  .h { color: <?!= colors.ink ?>; font-size: 8.5pt; font-weight: bold; letter-spacing: 0.8px; margin-bottom: 4px; }
   .parties { margin-top: 28px; }
   .parties td { padding-right: 24px; }
   .who { font-size: 14pt; font-weight: bold; line-height: 1.25; margin-bottom: 3px; }
   .items { width: 100%; margin-top: 28px; }
-  .items th { background: <?= colors.accent ?>; color: <?= colors.text ?>; font-size: 8.5pt; font-weight: bold; letter-spacing: 0.5px;
+  .items th { background: <?!= colors.accent ?>; color: <?!= colors.text ?>; font-size: 8.5pt; font-weight: bold; letter-spacing: 0.5px;
     text-align: left; padding: 9px 10px; }
   .items td { padding: 10px; border-bottom: 1px solid #e8e8ee; }
-  .items tr.z td { background: #f6f6f8; }
   .items .no { width: 26px; color: #5f5f6c; }
-  .items th.no { color: <?= colors.text ?>; }
+  .items th.no { color: <?!= colors.text ?>; }
   .items .num { text-align: right; white-space: nowrap; }
   .totals { width: 300px; margin-top: 14px; }
   .totals td { padding: 4px 10px; }
   .totals td.num { text-align: right; white-space: nowrap; }
-  .totals tr.bar td { background: <?= colors.accent ?>; color: <?= colors.text ?>; font-weight: bold; font-size: 11.5pt; padding: 10px; }
+  .totals tr.bar td { background: <?!= colors.accent ?>; color: <?!= colors.text ?>; font-weight: bold; font-size: 11.5pt; padding: 10px; }
   .totals tr.bar.void td { background: #e8e8ee; color: #5f5f6c; }
   .totals tr.gap td { padding: 4px 0; }
   .notes { margin-top: 28px; }
-  .thanks { margin-top: 24px; color: <?= colors.ink ?>; font-weight: bold; font-size: 11pt; }
-  .foot td { background: <?= DARK ?>; height: 10px; font-size: 1pt; }
+  .thanks { margin-top: 24px; color: <?!= colors.ink ?>; font-weight: bold; font-size: 11pt; }
+  .foot td { background: <?!= DARK ?>; height: 10px; font-size: 1pt; }
 </style>
 </head>
 <body>
@@ -61,14 +63,14 @@
       <td class="brand">
         <? if (logo) { ?><img class="logo" src="<?!= logo ?>"><? } else { ?><div class="co"><?= s.companyName ?></div><? } ?>
       </td>
-      <td class="dark">
+      <td class="dark" bgcolor="<?!= DARK ?>">
         <div class="title">INVOICE</div>
         <table class="meta">
           <tr><td class="k">Invoice no.</td><td><strong><?= inv.number ?></strong></td></tr>
           <tr><td class="k">Issue date</td><td><?= day(inv.issueDate) ?></td></tr>
           <tr><td class="k">Due date</td><td><?= day(inv.dueDate) ?></td></tr>
           <? if (inv.status === 'Paid') { ?>
-          <tr><td class="k stamp" style="color:<?= colors.onDark ?>">PAID</td><td style="color:<?= colors.onDark ?>"><?= day(inv.paidDate) ?></td></tr>
+          <tr><td class="k stamp" style="color:<?!= colors.onDark ?>">PAID</td><td style="color:<?!= colors.onDark ?>"><?= day(inv.paidDate) ?></td></tr>
           <? } else if (inv.status === 'Void') { ?>
           <tr><td class="k stamp" style="color:#ffffff">VOID</td><td></td></tr>
           <? } ?>
@@ -78,9 +80,9 @@
   </table>
 
   <? if (contact.length) { ?>
-  <table class="full band"><tr><td><? contact.forEach(function (x, i) { ?><? if (i) { ?>&nbsp;&nbsp;&nbsp;&middot;&nbsp;&nbsp;&nbsp;<? } ?><?= x ?><? }); ?></td></tr></table>
+  <table class="full band"><tr><td bgcolor="<?!= colors.accent ?>"><? contact.forEach(function (x, i) { ?><? if (i) { ?>&nbsp;&nbsp;&nbsp;&middot;&nbsp;&nbsp;&nbsp;<? } ?><?= x ?><? }); ?></td></tr></table>
   <? } else { ?>
-  <table class="full band thin"><tr><td>&nbsp;</td></tr></table>
+  <table class="full band thin"><tr><td bgcolor="<?!= colors.accent ?>">&nbsp;</td></tr></table>
   <? } ?>
 
   <div class="wrap">
@@ -103,19 +105,19 @@
     </table>
 
     <table class="items">
-      <tr>
-        <th class="no">NO.</th><th>DESCRIPTION</th><th class="num">QTY</th><th class="num">UNIT PRICE</th>
-        <? if (hasLineDisc) { ?><th class="num">DISC</th><? } ?>
-        <th class="num">AMOUNT</th>
+      <tr bgcolor="<?!= colors.accent ?>">
+        <th class="no" bgcolor="<?!= colors.accent ?>">NO.</th><th bgcolor="<?!= colors.accent ?>">DESCRIPTION</th><th class="num" bgcolor="<?!= colors.accent ?>">QTY</th><th class="num" bgcolor="<?!= colors.accent ?>">UNIT PRICE</th>
+        <? if (hasLineDisc) { ?><th class="num" bgcolor="<?!= colors.accent ?>">DISC</th><? } ?>
+        <th class="num" bgcolor="<?!= colors.accent ?>">AMOUNT</th>
       </tr>
-      <? items.forEach(function (it, i) { ?>
-      <tr<?!= i % 2 ? ' class="z"' : '' ?>>
-        <td class="no"><?= pad(i + 1) ?></td>
-        <td><?= it.description ?></td>
-        <td class="num"><?= it.qty ?></td>
-        <td class="num"><?= fmt(it.unitPrice) ?></td>
-        <? if (hasLineDisc) { ?><td class="num"><?= Number(it.discountPct) ? Number(it.discountPct) + '%' : '—' ?></td><? } ?>
-        <td class="num"><?= fmt(it.amount) ?></td>
+      <? items.forEach(function (it, i) { var z = i % 2 ? ' bgcolor="#f6f6f8"' : ''; ?>
+      <tr<?!= z ?>>
+        <td class="no"<?!= z ?>><?= pad(i + 1) ?></td>
+        <td<?!= z ?>><?= it.description ?></td>
+        <td class="num"<?!= z ?>><?= it.qty ?></td>
+        <td class="num"<?!= z ?>><?= fmt(it.unitPrice) ?></td>
+        <? if (hasLineDisc) { ?><td class="num"<?!= z ?>><?= Number(it.discountPct) ? Number(it.discountPct) + '%' : '—' ?></td><? } ?>
+        <td class="num"<?!= z ?>><?= fmt(it.amount) ?></td>
       </tr>
       <? }); ?>
     </table>
@@ -130,9 +132,9 @@
       <tr><td>Tax (<?= inv.taxPct ?>%)</td><td class="num"><?= fmt(inv.tax) ?></td></tr>
       <tr class="gap"><td colspan="2"></td></tr>
       <? if (inv.status === 'Void') { ?>
-      <tr class="bar void"><td>Void, not payable</td><td class="num"><?= fmt(inv.total) ?></td></tr>
+      <tr class="bar void" bgcolor="#e8e8ee"><td bgcolor="#e8e8ee">Void, not payable</td><td class="num" bgcolor="#e8e8ee"><?= fmt(inv.total) ?></td></tr>
       <? } else { ?>
-      <tr class="bar"><td><?= inv.status === 'Paid' ? 'Amount paid' : 'Amount due' ?></td><td class="num"><?= fmt(inv.total) ?></td></tr>
+      <tr class="bar" bgcolor="<?!= colors.accent ?>"><td bgcolor="<?!= colors.accent ?>"><?= inv.status === 'Paid' ? 'Amount paid' : 'Amount due' ?></td><td class="num" bgcolor="<?!= colors.accent ?>"><?= fmt(inv.total) ?></td></tr>
       <? } ?>
     </table>
     </td></tr></table>
@@ -143,6 +145,6 @@
     <div class="thanks">Thank you for your business.</div>
   </div>
 
-  <table class="full foot" style="margin-top:36px"><tr><td>&nbsp;</td></tr></table>
+  <table class="full foot" style="margin-top:36px"><tr><td bgcolor="<?!= DARK ?>">&nbsp;</td></tr></table>
 </body>
 </html>
