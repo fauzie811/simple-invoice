@@ -175,6 +175,8 @@ function getBootstrap() {
     today: today_(),
     taxPct: Number(s.taxPct) || 0,
     termDays: Number(s.termDays) || 0,
+    companyName: String(s.companyName || ''),
+    spreadsheetUrl: SpreadsheetApp.getActive().getUrl(),
     customers: listCustomers(),
   };
 }
@@ -206,6 +208,7 @@ function listInvoices() {
       issueDate: inv.issueDate,
       dueDate: inv.dueDate,
       total: inv.total,
+      paidDate: inv.paidDate,
       displayStatus: effectiveStatus(inv.status, inv.dueDate, today),
     }))
     .reverse();

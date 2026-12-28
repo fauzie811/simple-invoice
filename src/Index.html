@@ -1,65 +1,336 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <base target="_top">
 <meta charset="utf-8">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
 <style>
-  main.container { padding-top: 1rem; }
-  .row { display: flex; gap: .75rem; align-items: end; flex-wrap: wrap; }
-  .row > * { flex: 1; margin-bottom: 0; }
-  .row > .shrink { flex: 0 0 auto; }
+  :root {
+    --bg: #ffffff; --side: #f6f6f8; --sunk: #fafafb; --line: #e8e8ee; --line-2: #d8d8e0;
+    --text: #16161d; --muted: #5f5f6c; --faint: #9a9aa6;
+    --accent: #5b47e0; --accent-hover: #4a37c8; --accent-soft: #f1effe; --ring: rgba(91, 71, 224, .26);
+    --red: #b42318; --red-soft: #fef1f0; --green: #067647; --green-soft: #ecfdf3;
+    --blue: #1d5bd6; --blue-soft: #edf3ff; --gray-soft: #f1f1f4;
+    --r: 8px;
+    --shadow: 0 1px 2px rgba(22, 22, 29, .05);
+    --shadow-lg: 0 12px 32px -8px rgba(22, 22, 29, .22), 0 2px 6px rgba(22, 22, 29, .06);
+    --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font: 14px/1.5 var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased;
+    caret-color: var(--accent); accent-color: var(--accent); scrollbar-color: var(--line-2) transparent; }
+  ::selection { background: rgba(91, 71, 224, .18); }
+  h1, h2, h3, p, dl, dd { margin: 0; }
+  h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.015em; }
+  h2 { font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  .num, .tnum { font-variant-numeric: tabular-nums; }
   .num { text-align: right; white-space: nowrap; }
-  tr.click { cursor: pointer; }
-  .badge { padding: .1rem .5rem; border-radius: 1rem; font-size: .8rem; color: #fff; }
-  .Draft { background: #6b7280; } .Sent { background: #2563eb; } .Overdue { background: #dc2626; }
-  .Paid { background: #16a34a; } .Void { background: #111827; }
-  #msg { position: fixed; bottom: 1rem; right: 1rem; max-width: 24rem; z-index: 10; }
-  #msg:empty { display: none; }
-  table.items input { margin-bottom: 0; }
-  .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-  .actions > * { width: auto; margin-bottom: 0; }
+  .muted { color: var(--muted); }
+  .red { color: var(--red); }
   .pre { white-space: pre-line; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* shell */
+  .shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+  .side { background: var(--side); border-right: 1px solid var(--line); padding: 20px 12px; display: flex; flex-direction: column; gap: 20px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 600; min-width: 0; }
+  .brand span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mark { width: 28px; height: 28px; border-radius: 6px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; flex: none; }
+  .nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav a, .nav button { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 6px; border: 0; background: none;
+    font: 500 14px var(--font); color: var(--muted); text-decoration: none; cursor: pointer; text-align: left; }
+  .nav a:hover, .nav button:hover { background: #ececf1; color: var(--text); }
+  .nav .on { background: var(--bg); color: var(--text); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+  .nav .on:hover { background: var(--bg); }
+  .nav .ext { margin-left: auto; width: 13px; height: 13px; color: var(--faint); }
+  main { min-width: 0; padding: 32px 40px 96px; }
+  main[aria-busy="true"]::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: 2px; z-index: 30;
+    background: linear-gradient(90deg, transparent, var(--accent) 40%, var(--accent) 60%, transparent); background-size: 50% 100%;
+    background-repeat: no-repeat; animation: load 1s cubic-bezier(.2, .8, .2, 1) infinite; }
+  @keyframes load { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+
+  /* controls */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: var(--r);
+    border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: 500 14px var(--font); cursor: pointer;
+    box-shadow: var(--shadow); white-space: nowrap; text-decoration: none; transition: background-color .12s, border-color .12s, box-shadow .12s; }
+  .btn:hover { background: var(--sunk); border-color: #c9c9d3; }
+  .btn:active { background: var(--gray-soft); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 1px 2px rgba(74, 55, 200, .35), inset 0 1px 0 rgba(255, 255, 255, .14); }
+  .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.ghost { border-color: transparent; box-shadow: none; background: none; color: var(--muted); }
+  .btn.ghost:hover { background: var(--gray-soft); color: var(--text); }
+  .btn.danger { color: var(--red); }
+  .btn.danger:hover { background: var(--red-soft); }
+  .btn.sm { height: 30px; padding: 0 10px; font-size: 13px; }
+  .btn.icon { width: 34px; padding: 0; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .back { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); margin-bottom: 16px; background: none; border: 0; padding: 0; font: 500 14px var(--font); cursor: pointer; }
+  .back:hover { color: var(--text); }
+
+  label.f { display: flex; flex-direction: column; gap: 6px; font-weight: 500; font-size: 13px; color: var(--text); min-width: 0; }
+  label.f small { font-weight: 400; color: var(--muted); }
+  input, select, textarea { font: 14px var(--font); color: var(--text); background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r);
+    height: 36px; padding: 0 10px; width: 100%; min-width: 0; box-shadow: var(--shadow); transition: border-color .12s, box-shadow .12s; }
+  textarea { height: auto; padding: 8px 10px; resize: vertical; line-height: 1.5; }
+  select { appearance: none; padding-right: 32px; cursor: pointer;
+    background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f5f6c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 16px; }
+  input::placeholder, textarea::placeholder { color: var(--muted); }
+  input:hover, select:hover, textarea:hover { border-color: #c4c4ce; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+  input[type=number], input.money { -moz-appearance: textfield; text-align: right; font-variant-numeric: tabular-nums; }
+  .affix { position: relative; display: block; }
+  .affix > span { position: absolute; left: 10px; top: 0; line-height: 36px; color: var(--muted); font-size: 13px; pointer-events: none; }
+  .affix > input { padding-left: 34px; }
+  input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .touched:invalid, input:user-invalid, select:user-invalid { border-color: var(--red); }
+
+  /* badges */
+  .badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .s-Draft { background: var(--gray-soft); color: var(--muted); }
+  .s-Sent { background: var(--blue-soft); color: var(--blue); }
+  .s-Overdue { background: var(--red-soft); color: var(--red); }
+  .s-Paid { background: var(--green-soft); color: var(--green); }
+  .s-Void { background: var(--gray-soft); color: var(--text); }
+  .s-Void::before { border-radius: 0; height: 2px; width: 8px; }
+
+  /* page head */
+  .pagehead { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+
+  /* summary */
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); margin-bottom: 32px; }
+  .metric { padding: 18px 20px 20px; min-width: 0; }
+  .metric + .metric { border-left: 1px solid var(--line); }
+  .metric dt { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .metric dd.v { font-size: 26px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; margin: 6px 0 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .metric dd.v small { font-size: 15px; font-weight: 500; color: var(--muted); margin-right: 4px; letter-spacing: 0; }
+  .metric dd.v.red small { color: inherit; }
+  .metric dd.s { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* toolbar */
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .tab { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 6px; border: 0; background: none;
+    font: 500 14px var(--font); color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .tab:hover { background: var(--gray-soft); color: var(--text); }
+  .tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+  .tab .c { font-size: 12px; opacity: .8; font-variant-numeric: tabular-nums; }
+  .search { position: relative; width: 280px; max-width: 100%; }
+  .search svg { position: absolute; left: 10px; top: 10px; color: var(--muted); }
+  .search input { padding-left: 34px; }
+
+  /* tables */
+  .tablewrap { border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; box-shadow: var(--shadow); }
+  table.list { width: 100%; border-collapse: collapse; }
+  table.list th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 10px 16px; background: var(--sunk); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.list td { padding: 12px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.list tbody tr:last-child td { border-bottom: 0; }
+  table.list tbody tr.click { cursor: pointer; transition: background-color .1s; }
+  table.list tbody tr.click:hover { background: var(--sunk); }
+  table.list tbody tr.click:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  table.list td.amt { font-weight: 600; }
+  td .sub { display: block; font-size: 12px; color: var(--muted); }
+  td .sub.red { color: var(--red); }
+  .only-sm { display: none !important; }
+  .empty { padding: 48px 24px; text-align: center; white-space: normal; }
+  .empty h2 { margin-bottom: 4px; }
+  .empty p { color: var(--muted); margin: 0 auto 16px; max-width: 48ch; }
+  .sk { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--gray-soft), #fafafc, var(--gray-soft)); background-size: 200% 100%; animation: sk 1.2s linear infinite; }
+  @keyframes sk { to { background-position: -200% 0; } }
+
+  /* detail */
+  .dethead { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 28px; flex-wrap: wrap; }
+  .dethead .t { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .dethead .meta { margin-top: 6px; color: var(--muted); }
+  .dethead .meta b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .detgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
+  .doc { border: 1px solid var(--line); border-radius: 12px; padding: 36px 40px; box-shadow: var(--shadow); }
+  .doc .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 28px; }
+  .lbl { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 4px; }
+  table.items { width: 100%; border-collapse: collapse; }
+  table.items th { font-size: 12px; font-weight: 500; color: var(--muted); text-align: left; padding: 0 0 8px; border-bottom: 1px solid var(--line); }
+  table.items th.num, table.list th.num { text-align: right; }
+  table.items td { padding: 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.items th + th, table.items td + td { padding-left: 16px; }
+  .totals { margin: 16px 0 0 auto; width: min(320px, 100%); border-collapse: collapse; }
+  .totals td { padding: 5px 0; }
+  .totals td.num { padding-left: 24px; }
+  .totals tr.due td { border-top: 1px solid var(--line); padding-top: 12px; font-weight: 600; font-size: 15px; }
+  .notes { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .facts { border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+  .facts section { padding: 18px 20px; }
+  .facts section + section { border-top: 1px solid var(--line); }
+  .facts h2 { margin-bottom: 12px; }
+  .facts dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center; }
+  .facts dt { color: var(--muted); }
+  .facts dd { text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+  .pay { display: flex; flex-direction: column; gap: 10px; }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li { position: relative; padding: 0 0 14px 22px; }
+  .timeline li:last-child { padding-bottom: 0; }
+  .timeline li::before { content: ""; position: absolute; left: 3px; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
+  .timeline li:not(:last-child)::after { content: ""; position: absolute; left: 6.5px; top: 19px; bottom: 1px; width: 1px; background: var(--line); }
+  .timeline li.ok::before { background: var(--green); }
+  .timeline li.late::before { background: var(--red); }
+  .timeline li.todo::before { background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--line-2); }
+  .timeline b { display: block; font-weight: 500; }
+  .timeline span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pay h2 { margin-bottom: 2px; }
+
+  /* form */
+  .sheet { border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+  .sheet > section { padding: 24px; }
+  .sheet > section + section { border-top: 1px solid var(--line); }
+  .sheet h2 { margin-bottom: 14px; }
+  .cust { display: flex; gap: 8px; align-items: flex-end; max-width: 640px; }
+  .cust label.f { flex: 1; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; align-items: end; }
+  .linewrap { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+  table.lines { width: 100%; border-collapse: separate; border-spacing: 0 6px; min-width: 640px; }
+  table.lines th { font-size: 12px; font-weight: 500; color: var(--muted); text-align: left; padding: 0 0 2px; }
+  table.lines th.num { text-align: right; }
+  table.lines th + th, table.lines td + td { padding-left: 8px; }
+  table.lines td.a { font-weight: 600; padding-right: 4px; }
+  .addline { margin-top: 6px; margin-left: -10px; }
+  .formfoot { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .formfoot .totals { margin: 0; }
+  .savebar { position: sticky; bottom: 0; margin: 24px -40px 0; padding: 14px 40px; background: rgba(255, 255, 255, .92);
+    backdrop-filter: saturate(1.4) blur(8px); -webkit-backdrop-filter: saturate(1.4) blur(8px); border-top: 1px solid var(--line);
+    display: flex; align-items: center; gap: 8px; }
+  .savebar .sum { margin-right: auto; color: var(--muted); }
+  .savebar .sum b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; margin-left: 8px; }
+
+  /* dialog + toast */
+  dialog { border: 0; border-radius: 12px; padding: 0; width: min(440px, calc(100vw - 32px)); box-shadow: var(--shadow-lg); color: var(--text); }
+  dialog::backdrop { background: rgba(22, 22, 29, .38); }
+  dialog form { padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+  dialog .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+  #msg { position: fixed; right: 20px; bottom: 20px; z-index: 40; max-width: 380px; display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border-radius: 8px; background: var(--text); color: #fff; font-weight: 500; box-shadow: var(--shadow-lg);
+    transform: translateY(8px); opacity: 0; pointer-events: none; transition: transform .2s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
+  #msg.show { transform: none; opacity: 1; pointer-events: auto; }
+  #msg.err { background: var(--red); }
+
+  @media (max-width: 960px) {
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .side { flex-direction: row; align-items: center; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--line); gap: 12px; }
+    .nav { flex-direction: row; margin-left: auto; }
+    main { padding: 24px 20px 96px; }
+    .savebar { margin: 24px -20px 0; padding: 12px 20px; }
+    .detgrid { grid-template-columns: minmax(0, 1fr); }
+    .grid4 { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 680px) {
+    .nav .label { display: none; }
+    .summary { grid-template-columns: minmax(0, 1fr); }
+    .metric + .metric { border-left: 0; border-top: 1px solid var(--line); }
+    .hide-sm { display: none; }
+    .search { width: 100%; }
+    .doc { padding: 24px 20px; }
+    .doc .parties { grid-template-columns: 1fr; }
+    .only-sm { display: block !important; }
+    .tabs { flex-wrap: wrap; }
+    table.list td.amt .badge { margin-top: 4px; }
+    .cust { flex-wrap: wrap; }
+    .cust label.f { flex-basis: 100%; }
+    table.lines { min-width: 0; border-spacing: 0; }
+    table.lines thead { display: none; }
+    table.lines tr { display: grid; grid-template-columns: 72px minmax(0, 1fr) 72px; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    table.lines td { padding: 0 !important; }
+    table.lines td.dcell { grid-area: 1 / 1 / 2 / 3; }
+    table.lines td.rm { grid-area: 1 / 3; justify-self: end; }
+    table.lines td:nth-child(2) { grid-area: 2 / 1; }
+    table.lines td:nth-child(3) { grid-area: 2 / 2; }
+    table.lines td:nth-child(4) { grid-area: 2 / 3; }
+    table.lines td.a { grid-area: 3 / 1 / 4 / -1; padding-right: 0 !important; }
+    table.lines td[data-l]::before { content: attr(data-l); display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 4px; text-align: left; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before { animation: none !important; transition: none !important; }
+  }
 </style>
 </head>
 <body>
-<main class="container" id="app" aria-busy="true"></main>
-<article id="msg" role="status"></article>
+<!--
+THESIS: A calm, precise billing desk at Stripe Invoicing / Lemon Squeezy craft. Money owed is read first; refuses decoration, invented chrome and dashboard filler.
+OWN-WORLD: White work surface beside a cool-grey sidebar; one violet accent (#5b47e0) only for primary actions, selection and focus; dot-led status pills; the platform UI face (SF Pro on the owner's Mac) with tabular figures; hairline borders, 8/12px radii, soft offset shadows.
+STORY: The owner sees outstanding, overdue (naming who is late) and paid-this-month, opens an invoice, then sends it or records payment in one step.
+FIRST VIEWPORT: Sidebar left (brand, Invoices, Spreadsheet). Main: "Invoices" + New invoice (primary, top right); one three-metric summary panel; status tabs with counts + search; invoice table, amounts right. Signature: record a payment from the invoice's side panel and the status flips in place. Motion: 120-200ms ease-out state changes, a 2px loading bar.
+FORM: Category standard (canon), chosen by the user; seed 88e6b5d8.
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
+-->
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><span class="mark" id="mark" aria-hidden="true">SI</span><span id="company">Simple Invoice</span></div>
+    <nav class="nav" aria-label="Main">
+      <button type="button" class="on" aria-current="page" onclick="showList()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span class="label">Invoices</span></button>
+      <a id="sheetLink" href="#" target="_blank" rel="noopener"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/></svg><span class="label">Spreadsheet</span><svg class="i ext label" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg></a>
+    </nav>
+  </aside>
+  <main id="app" aria-busy="true"></main>
+</div>
 
-<dialog id="custDlg">
-  <article>
-    <h3 id="custTitle">Customer</h3>
-    <form id="custForm">
-      <input type="hidden" name="id">
-      <label>Name <input name="name" required></label>
-      <label>Email <input name="email" type="email"></label>
-      <label>Address <textarea name="address" rows="3"></textarea></label>
-      <footer class="actions">
-        <button type="button" class="secondary" onclick="custDlg.close()">Cancel</button>
-        <button type="submit">Save customer</button>
-      </footer>
-    </form>
-  </article>
+<dialog id="custDlg" aria-labelledby="custTitle">
+  <form id="custForm">
+    <h2 id="custTitle">Customer</h2>
+    <input type="hidden" name="id">
+    <label class="f">Name <input name="name" required autocomplete="organization"></label>
+    <label class="f">Email <input name="email" type="email" autocomplete="email" placeholder="billing@client.com"></label>
+    <label class="f">Address <textarea name="address" rows="3"></textarea></label>
+    <div class="foot">
+      <button type="button" class="btn" onclick="custDlg.close()">Cancel</button>
+      <button type="submit" class="btn primary">Save customer</button>
+    </div>
+  </form>
 </dialog>
+<div id="msg" role="status" aria-live="polite"></div>
 
 <script>
 const $app = document.getElementById('app');
-const state = { boot: null, invoices: [], filter: 'All', search: '' };
+const state = { boot: null, invoices: null, filter: 'All', search: '' };
+const STATUSES = ['All', 'Draft', 'Sent', 'Overdue', 'Paid', 'Void'];
 
 const api = (fn, ...args) => new Promise((resolve, reject) =>
   google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args));
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const idr = (n) => 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0));
-const badge = (s) => `<span class="badge ${esc(s)}">${esc(s)}</span>`;
+const money = (v) => Number(String(v).replace(/\D/g, '')) || 0; // whole rupiah typed as 1.500.000 or 1500000
+const rupiah = (n) => new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0));
+const idr = (n) => 'Rp ' + rupiah(n);
+const sumOf = (list) => list.reduce((s, i) => s + (Number(i.total) || 0), 0);
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + Number(n)); return x.toISOString().slice(0, 10); };
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const fmtDate = (d) => (d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—');
+const fmtStamp = (t) => (t ? fmtDate(String(t).slice(0, 10)) + (String(t).length > 10 ? ', ' + String(t).slice(11, 16) : '') : '');
+const monthName = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const badge = (s) => `<span class="badge s-${esc(s)}">${esc(s)}</span>`;
+
+const ICONS = {
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  down: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  edit: '<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  undo: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+};
+const ic = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
 function flash(text, isError) {
   const m = document.getElementById('msg');
-  m.textContent = text;
-  m.style.color = isError ? '#dc2626' : '';
+  m.innerHTML = ic(isError ? 'alert' : 'check') + `<span>${esc(text)}</span>`;
+  m.className = 'show' + (isError ? ' err' : '');
   clearTimeout(flash.t);
-  flash.t = setTimeout(() => (m.textContent = ''), isError ? 8000 : 3000);
+  flash.t = setTimeout(() => (m.className = isError ? 'err' : ''), isError ? 8000 : 3000);
 }
 
 /** Runs a server call with the page marked busy; surfaces errors. */
@@ -77,39 +348,98 @@ async function run(fn, ...args) {
   }
 }
 
+function view(html) {
+  $app.innerHTML = html;
+  window.scrollTo(0, 0);
+}
+
 // ---------- list ----------
 
 async function showList() {
+  if (!state.invoices) {
+    const row = '<tr>' + [80, 150, 80, 90, 60, 100].map((w) => `<td><span class="sk" style="width:${w}px"></span></td>`).join('') + '</tr>';
+    const metric = '<div class="metric"><span class="sk" style="width:90px"></span><span class="sk" style="width:170px;height:24px;margin:12px 0 10px"></span><span class="sk" style="width:120px"></span></div>';
+    view(`<div class="pagehead"><h1>Invoices</h1></div><div class="summary">${metric.repeat(3)}</div>
+      <div class="tablewrap"><table class="list"><tbody>${row.repeat(5)}</tbody></table></div>`);
+  }
   state.invoices = await run('listInvoices');
   renderList();
 }
 
+function summaryHtml(all) {
+  const today = state.boot.today;
+  const open = all.filter((i) => i.displayStatus === 'Sent' || i.displayStatus === 'Overdue');
+  const late = all.filter((i) => i.displayStatus === 'Overdue');
+  const paid = all.filter((i) => i.displayStatus === 'Paid' && String(i.paidDate).slice(0, 7) === today.slice(0, 7));
+  const nextDue = open.filter((i) => i.displayStatus === 'Sent').map((i) => i.dueDate).sort()[0];
+  const lateNames = [...new Set(late.map((i) => i.customerName))].join(', ');
+  const amount = (n) => `<small>Rp</small>${rupiah(n)}`;
+  return `<dl class="summary">
+    <div class="metric"><dt>Outstanding</dt><dd class="v">${amount(sumOf(open))}</dd>
+      <dd class="s">${open.length ? plural(open.length, 'invoice') + (nextDue ? ' · next due ' + fmtDate(nextDue) : '') : 'Nothing waiting on payment'}</dd></div>
+    <div class="metric"><dt>Overdue</dt><dd class="v${late.length ? ' red' : ''}">${amount(sumOf(late))}</dd>
+      <dd class="s" title="${esc(lateNames)}">${late.length ? esc(lateNames) : 'No one is late'}</dd></div>
+    <div class="metric"><dt>Paid in ${monthName(today)}</dt><dd class="v">${amount(sumOf(paid))}</dd>
+      <dd class="s">${paid.length ? plural(paid.length, 'invoice') : 'No payments recorded yet'}</dd></div>
+  </dl>`;
+}
+
+function dueCell(i) {
+  const today = state.boot.today;
+  if (i.displayStatus === 'Overdue') return `${fmtDate(i.dueDate)}<span class="sub red">${plural(daysBetween(i.dueDate, today), 'day')} late</span>`;
+  if (i.displayStatus === 'Sent') {
+    const d = daysBetween(today, i.dueDate);
+    return `${fmtDate(i.dueDate)}<span class="sub">${d === 0 ? 'due today' : 'in ' + plural(d, 'day')}</span>`;
+  }
+  if (i.displayStatus === 'Paid' && i.paidDate) return `${fmtDate(i.dueDate)}<span class="sub">paid ${fmtDate(i.paidDate)}</span>`;
+  return fmtDate(i.dueDate);
+}
+
 function renderList() {
+  const all = state.invoices;
   const q = state.search.toLowerCase();
-  const rows = state.invoices.filter((i) =>
+  const count = (s) => (s === 'All' ? all.length : all.filter((i) => i.displayStatus === s).length);
+  const rows = all.filter((i) =>
     (state.filter === 'All' || i.displayStatus === state.filter) &&
     (!q || String(i.customerName).toLowerCase().includes(q) || String(i.number).toLowerCase().includes(q)));
-  const statuses = ['All', 'Draft', 'Sent', 'Overdue', 'Paid', 'Void'];
-  $app.innerHTML = `
-    <div class="row">
-      <h2 style="margin:0">Invoices</h2>
-      <button class="shrink" onclick="showForm()">+ New invoice</button>
+
+  const newBtn = `<button class="btn primary" onclick="showForm()">${ic('plus')}New invoice</button>`;
+  if (!all.length) {
+    view(`<div class="pagehead"><h1>Invoices</h1></div>
+      <div class="tablewrap"><div class="empty"><h2>No invoices yet</h2>
+        <p>Create a draft, then send it to your client as a PDF from your Gmail. You can add customers from the invoice form.</p>${newBtn}</div></div>`);
+    return;
+  }
+  const empty = q
+    ? `No ${state.filter === 'All' ? '' : state.filter.toLowerCase() + ' '}invoices match “${esc(state.search)}”. <button class="btn sm" onclick="state.search='';renderList()">Clear search</button>`
+    : `No ${state.filter.toLowerCase()} invoices.`;
+
+  view(`
+    <div class="pagehead"><h1>Invoices</h1>${newBtn}</div>
+    ${summaryHtml(all)}
+    <div class="toolbar">
+      <div class="tabs" role="tablist" aria-label="Filter by status">${STATUSES.map((s) =>
+        `<button class="tab" role="tab" aria-selected="${s === state.filter}" data-s="${s}">${s}<span class="c">${count(s)}</span></button>`).join('')}</div>
+      <label class="search"><span class="sr">Search invoices</span>${ic('search')}<input id="q" type="search" placeholder="Search customer or number" value="${esc(state.search)}"></label>
     </div>
-    <div class="row" style="margin:1rem 0">
-      <select id="f" aria-label="Status filter">${statuses.map((s) => `<option ${s === state.filter ? 'selected' : ''}>${s}</option>`).join('')}</select>
-      <input id="q" type="search" placeholder="Search customer or number" value="${esc(state.search)}">
-    </div>
-    <table>
-      <thead><tr><th>Number</th><th>Customer</th><th>Issued</th><th>Due</th><th class="num">Total</th><th>Status</th></tr></thead>
+    <div class="tablewrap"><table class="list">
+      <thead><tr><th class="hide-sm">Number</th><th>Customer</th><th class="hide-sm">Issued</th><th class="hide-sm">Due</th><th class="hide-sm">Status</th><th class="num">Amount</th></tr></thead>
       <tbody>${rows.map((i) => `
         <tr class="click" tabindex="0" data-n="${esc(i.number)}">
-          <td>${esc(i.number)}</td><td>${esc(i.customerName)}</td><td>${esc(i.issueDate)}</td><td>${esc(i.dueDate)}</td>
-          <td class="num">${idr(i.total)}</td><td>${badge(i.displayStatus)}</td>
-        </tr>`).join('') || '<tr><td colspan="6">No invoices.</td></tr>'}</tbody>
-    </table>`;
-  document.getElementById('f').onchange = (e) => { state.filter = e.target.value; renderList(); };
-  const qEl = document.getElementById('q');
-  qEl.oninput = (e) => { state.search = e.target.value; renderList(); document.getElementById('q').focus(); };
+          <td class="tnum hide-sm">${esc(i.number)}</td>
+          <td>${esc(i.customerName)}<span class="sub only-sm">${esc(i.number)} · ${i.displayStatus === 'Overdue' ? '<span class="red">' + plural(daysBetween(i.dueDate, state.boot.today), 'day') + ' late</span>' : 'due ' + fmtDate(i.dueDate)}</span></td>
+          <td class="hide-sm muted">${fmtDate(i.issueDate)}</td><td class="hide-sm">${dueCell(i)}</td>
+          <td class="hide-sm">${badge(i.displayStatus)}</td><td class="num amt">${idr(i.total)}<span class="only-sm">${badge(i.displayStatus)}</span></td>
+        </tr>`).join('') || `<tr><td colspan="6"><div class="empty muted">${empty}</div></td></tr>`}</tbody>
+    </table></div>`);
+  $app.querySelectorAll('.tab').forEach((b) => (b.onclick = () => { state.filter = b.dataset.s; renderList(); }));
+  document.getElementById('q').oninput = (e) => {
+    state.search = e.target.value;
+    renderList();
+    const el = document.getElementById('q');
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  };
   $app.querySelectorAll('tr.click').forEach((tr) => {
     tr.onclick = () => showDetail(tr.dataset.n);
     tr.onkeydown = (e) => e.key === 'Enter' && showDetail(tr.dataset.n);
@@ -123,62 +453,88 @@ async function showForm(number) {
   let inv = { customerId: '', issueDate: b.today, dueDate: addDays(b.today, b.termDays), taxPct: b.taxPct, discount: 0, notes: '' };
   let items = [{ description: '', qty: 1, unitPrice: 0, discountPct: 0 }];
   if (number) ({ invoice: inv, items } = await run('getInvoice', number));
+  const back = number ? `showDetail('${esc(number)}')` : 'showList()';
 
-  $app.innerHTML = `
-    <h2>${number ? 'Edit ' + esc(number) : 'New invoice'}</h2>
-    <form id="invForm">
-      <div class="row">
-        <label>Customer <select name="customerId" required></select></label>
-        <button type="button" class="secondary shrink" onclick="openCustomer()">+ New</button>
-        <button type="button" class="secondary shrink" onclick="openCustomer(invForm.customerId.value)">Edit</button>
+  view(`
+    <button class="back" onclick="${back}">${ic('back')}${number ? esc(number) : 'Invoices'}</button>
+    <div class="pagehead"><h1>${number ? 'Edit draft ' + esc(number) : 'New invoice'}</h1></div>
+    <form id="invForm" novalidate>
+      <div class="sheet">
+        <section>
+          <h2>Customer</h2>
+          <div class="cust">
+            <label class="f"><span class="sr">Customer</span><select name="customerId" required></select></label>
+            <button type="button" class="btn" onclick="openCustomer()">${ic('plus')}New</button>
+            <button type="button" class="btn" onclick="openCustomer(invForm.customerId.value)">${ic('edit')}Edit</button>
+          </div>
+        </section>
+        <section>
+          <h2>Terms</h2>
+          <div class="grid4">
+            <label class="f">Issue date <input type="date" name="issueDate" required value="${esc(inv.issueDate)}"></label>
+            <label class="f">Due date <input type="date" name="dueDate" required value="${esc(inv.dueDate)}"></label>
+            <label class="f">Tax % <input type="number" name="taxPct" min="0" max="100" step="any" required value="${esc(inv.taxPct)}"></label>
+            <label class="f">Invoice discount <span class="affix"><span>Rp</span><input class="money" name="discount" inputmode="numeric" autocomplete="off" value="${rupiah(inv.discount)}"></span></label>
+          </div>
+        </section>
+        <section>
+          <h2>Items</h2>
+          <div class="linewrap"><table class="lines">
+            <thead><tr><th>Description</th><th class="num" style="width:84px">Qty</th><th class="num" style="width:160px">Unit price</th><th class="num" style="width:84px">Disc %</th><th class="num" style="width:140px">Amount</th><th style="width:34px"><span class="sr">Remove</span></th></tr></thead>
+            <tbody id="lines"></tbody>
+          </table></div>
+          <button type="button" class="btn ghost addline" onclick="addLine(undefined, true)">${ic('plus')}Add line</button>
+        </section>
+        <section class="formfoot">
+          <label class="f" style="flex:1;min-width:260px;max-width:480px">Notes <small>Shown on the PDF</small><textarea name="notes" rows="3">${esc(inv.notes)}</textarea></label>
+          <table class="totals">
+            <tr><td class="muted">Subtotal</td><td class="num" id="sub"></td></tr>
+            <tr class="disc"><td class="muted">Discount</td><td class="num" id="disc"></td></tr>
+            <tr class="disc"><td class="muted">Taxable amount</td><td class="num" id="taxable"></td></tr>
+            <tr><td class="muted" id="taxLbl">Tax</td><td class="num" id="tax"></td></tr>
+            <tr class="due"><td>Total</td><td class="num" id="tot"></td></tr>
+          </table>
+        </section>
       </div>
-      <div class="row" style="margin-top:1rem">
-        <label>Issue date <input type="date" name="issueDate" required value="${esc(inv.issueDate)}"></label>
-        <label>Due date <input type="date" name="dueDate" required value="${esc(inv.dueDate)}"></label>
-        <label>Tax % <input type="number" name="taxPct" min="0" max="100" step="any" required value="${esc(inv.taxPct)}"></label>
-        <label>Invoice discount (Rp) <input type="number" name="discount" min="0" step="1" value="${esc(inv.discount || 0)}"></label>
+      <div class="savebar">
+        <span class="sum">Total<b id="tot2"></b></span>
+        <button type="button" class="btn" onclick="${back}">Cancel</button>
+        <button type="submit" class="btn primary">Save draft</button>
       </div>
-      <table class="items" style="margin-top:1rem">
-        <thead><tr><th>Description</th><th style="width:7rem">Qty</th><th style="width:11rem">Unit price (Rp)</th><th style="width:6rem">Disc %</th><th class="num" style="width:10rem">Amount</th><th style="width:3rem"></th></tr></thead>
-        <tbody id="lines"></tbody>
-      </table>
-      <button type="button" class="secondary outline" onclick="addLine()">+ Add line</button>
-      <table style="max-width:22rem;margin-left:auto">
-        <tr><td>Subtotal</td><td class="num" id="sub"></td></tr>
-        <tr class="disc"><td>Discount</td><td class="num" id="disc"></td></tr>
-        <tr class="disc"><td>Taxable amount</td><td class="num" id="taxable"></td></tr>
-        <tr><td>Tax</td><td class="num" id="tax"></td></tr>
-        <tr><th>Total</th><th class="num" id="tot"></th></tr>
-      </table>
-      <label>Notes <textarea name="notes" rows="2">${esc(inv.notes)}</textarea></label>
-      <div class="actions">
-        <button type="button" class="secondary" onclick="${number ? `showDetail('${esc(number)}')` : 'showList()'}">Cancel</button>
-        <button type="submit">Save draft</button>
-      </div>
-    </form>`;
+    </form>`);
 
   fillCustomers(inv.customerId);
-  items.forEach(addLine);
+  items.forEach((it) => addLine(it));
   const f = document.getElementById('invForm');
   let dueTouched = !!number;
   f.dueDate.oninput = () => (dueTouched = true);
   f.issueDate.oninput = () => { if (!dueTouched && f.issueDate.value) f.dueDate.value = addDays(f.issueDate.value, b.termDays); };
   f.oninput = recalc;
+  // Money fields accept 1500000 or 1.500.000; reformat with thousands dots when leaving the field.
+  f.addEventListener('focusout', (e) => { if (e.target.classList.contains('money') && e.target.value.trim()) e.target.value = rupiah(money(e.target.value)); });
   recalc();
 
   f.onsubmit = async (e) => {
     e.preventDefault();
+    if (!f.checkValidity()) {
+      f.querySelectorAll('input, select').forEach((el) => el.classList.add('touched'));
+      const bad = f.querySelector(':invalid');
+      flash(bad.name === 'customerId' ? 'Choose a customer.' : bad.validationMessage || 'Check the highlighted fields.', true);
+      bad.focus();
+      return;
+    }
     const payload = {
       number: number || '',
       customerId: f.customerId.value,
       issueDate: f.issueDate.value,
       dueDate: f.dueDate.value,
       taxPct: Number(f.taxPct.value),
-      discount: Number(f.discount.value),
+      discount: money(f.discount.value),
       notes: f.notes.value,
       items: readLines(),
     };
     const saved = await run('saveInvoice', payload);
+    state.invoices = null;
     flash('Saved ' + saved);
     showDetail(saved);
   };
@@ -187,29 +543,34 @@ async function showForm(number) {
 function fillCustomers(selectedId) {
   const sel = document.querySelector('[name=customerId]');
   if (!sel) return;
-  sel.innerHTML = '<option value="">— choose —</option>' + state.boot.customers
+  sel.innerHTML = '<option value="">Choose a customer…</option>' + state.boot.customers
     .map((c) => `<option value="${esc(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
 }
 
-function addLine(it = { description: '', qty: 1, unitPrice: 0, discountPct: 0 }) {
+function addLine(it = { description: '', qty: 1, unitPrice: 0, discountPct: 0 }, focus) {
   const tr = document.createElement('tr');
   tr.innerHTML = `
-    <td><input class="d" required aria-label="Description" value="${esc(it.description)}"></td>
-    <td><input class="q" type="number" min="0" step="any" required aria-label="Quantity" value="${esc(it.qty)}"></td>
-    <td><input class="p" type="number" min="0" step="1" required aria-label="Unit price" value="${esc(it.unitPrice)}"></td>
-    <td><input class="dp" type="number" min="0" max="100" step="any" aria-label="Line discount %" value="${esc(it.discountPct || 0)}"></td>
+    <td class="dcell"><input class="d" required aria-label="Description" placeholder="What you did or delivered" value="${esc(it.description)}"></td>
+    <td data-l="Qty"><input class="q" type="number" min="0" step="any" required aria-label="Quantity" value="${esc(it.qty)}"></td>
+    <td data-l="Unit price"><span class="affix"><span>Rp</span><input class="p money" required inputmode="numeric" autocomplete="off" aria-label="Unit price in rupiah" value="${rupiah(it.unitPrice)}"></span></td>
+    <td data-l="Disc %"><input class="dp" type="number" min="0" max="100" step="any" aria-label="Line discount percent" value="${esc(it.discountPct || 0)}"></td>
     <td class="num a"></td>
-    <td><button type="button" class="secondary outline" aria-label="Remove line">×</button></td>`;
-  tr.querySelector('button').onclick = () => { tr.remove(); recalc(); };
+    <td class="rm"><button type="button" class="btn ghost icon sm" aria-label="Remove line">${ic('x')}</button></td>`;
+  tr.querySelector('button').onclick = () => {
+    if (document.querySelectorAll('#lines tr').length === 1) return flash('An invoice needs at least one line.', true);
+    tr.remove();
+    recalc();
+  };
   document.getElementById('lines').appendChild(tr);
   recalc();
+  if (focus) tr.querySelector('.d').focus();
 }
 
 function readLines() {
   return [...document.querySelectorAll('#lines tr')].map((tr) => ({
     description: tr.querySelector('.d').value,
     qty: Number(tr.querySelector('.q').value),
-    unitPrice: Number(tr.querySelector('.p').value),
+    unitPrice: money(tr.querySelector('.p').value),
     discountPct: Number(tr.querySelector('.dp').value),
   }));
 }
@@ -221,19 +582,22 @@ function recalc() {
   let sub = 0;
   document.querySelectorAll('#lines tr').forEach((tr) => {
     const v = (c) => Number(tr.querySelector(c).value);
-    const amt = Math.round(v('.q') * v('.p') * (100 - v('.dp')) / 100) || 0;
+    const amt = Math.round(v('.q') * money(tr.querySelector('.p').value) * (100 - v('.dp')) / 100) || 0;
     tr.querySelector('.a').textContent = idr(amt);
     sub += amt;
   });
-  const disc = Number(f.discount.value) || 0;
+  const disc = money(f.discount.value);
   const taxable = sub - disc;
   const tax = Math.round(taxable * Number(f.taxPct.value || 0) / 100);
+  f.discount.setCustomValidity(disc > sub ? 'Invoice discount cannot exceed subtotal.' : '');
   document.querySelectorAll('#invForm tr.disc').forEach((tr) => (tr.hidden = disc <= 0));
   document.getElementById('sub').textContent = idr(sub);
   document.getElementById('disc').textContent = '−' + idr(disc);
   document.getElementById('taxable').textContent = idr(taxable);
+  document.getElementById('taxLbl').textContent = `Tax (${Number(f.taxPct.value) || 0}%)`;
   document.getElementById('tax').textContent = idr(tax);
   document.getElementById('tot').textContent = idr(taxable + tax);
+  document.getElementById('tot2').textContent = idr(taxable + tax);
 }
 
 // ---------- customers ----------
@@ -241,8 +605,8 @@ function recalc() {
 const custForm = document.getElementById('custForm');
 
 function openCustomer(id) {
+  if (id !== undefined && !state.boot.customers.some((x) => x.id === id)) return flash('Choose a customer to edit.', true);
   const c = (id && state.boot.customers.find((x) => x.id === id)) || { id: '', name: '', email: '', address: '' };
-  if (id && !c.id) return flash('Choose a customer to edit.', true);
   document.getElementById('custTitle').textContent = c.id ? 'Edit customer' : 'New customer';
   ['id', 'name', 'email', 'address'].forEach((k) => (custForm[k].value = c[k] || ''));
   custDlg.showModal();
@@ -269,55 +633,85 @@ async function showDetail(number) {
 function renderDetail(inv, items) {
   const s = inv.status; // stored status drives which actions are allowed
   const n = esc(inv.number);
-  const btn = (label, onclick, cls = '') => `<button class="${cls}" onclick="${onclick}">${label}</button>`;
-  const actions = [
-    btn('← Back', 'showList()', 'secondary outline'),
-    s === 'Draft' && btn('Edit', `showForm('${n}')`, 'secondary'),
-    btn('PDF', `doPdf('${n}')`, 'secondary'),
-    (s === 'Draft' || s === 'Sent') && btn(s === 'Draft' ? 'Send' : 'Re-send', `doSend('${n}', ${s === 'Sent'})`),
-    (s === 'Draft' || s === 'Sent') && `<input type="date" id="paidDate" value="${esc(state.boot.today)}" aria-label="Paid date">` + btn('Mark paid', `doAction('markPaid', '${n}', paidDate.value)`),
-    s === 'Paid' && btn('Mark unpaid', `doAction('markUnpaid', '${n}')`, 'secondary'),
-    (s === 'Draft' || s === 'Sent') && btn('Void', `doVoid('${n}')`, 'contrast outline'),
-  ].filter(Boolean).join('');
-
+  const open = s === 'Draft' || s === 'Sent';
   const hasLineDisc = items.some((it) => Number(it.discountPct) > 0);
   const discount = Number(inv.discount) || 0;
-  const span = hasLineDisc ? 4 : 3;
+  const dueLine = s === 'Paid' ? `paid ${fmtDate(inv.paidDate)}` : s === 'Void' ? 'voided' : `due ${fmtDate(inv.dueDate)}`;
 
-  $app.innerHTML = `
-    <div class="actions">${actions}</div>
-    <article style="margin-top:1rem">
-      <header class="row">
-        <div><h2 style="margin:0">${n}</h2> ${badge(inv.displayStatus)}</div>
-        <div class="num">Issued ${esc(inv.issueDate)}<br>Due ${esc(inv.dueDate)}${inv.paidDate ? '<br>Paid ' + esc(inv.paidDate) : ''}</div>
-      </header>
-      <strong>${esc(inv.customerName)}</strong><br>
-      <span class="pre">${esc(inv.customerAddress)}</span><br>${esc(inv.customerEmail)}
-      <table style="margin-top:1rem">
-        <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th>${hasLineDisc ? '<th class="num">Disc %</th>' : ''}<th class="num">Amount</th></tr></thead>
-        <tbody>${items.map((it) => `<tr><td>${esc(it.description)}</td><td class="num">${esc(it.qty)}</td><td class="num">${idr(it.unitPrice)}</td>${hasLineDisc ? `<td class="num">${esc(Number(it.discountPct) || 0)}%</td>` : ''}<td class="num">${idr(it.amount)}</td></tr>`).join('')}</tbody>
-        <tfoot>
-          <tr><td colspan="${span}">Subtotal</td><td class="num">${idr(inv.subtotal)}</td></tr>
-          ${discount > 0 ? `<tr><td colspan="${span}">Discount</td><td class="num">−${idr(discount)}</td></tr>
-          <tr><td colspan="${span}">Taxable amount</td><td class="num">${idr(inv.subtotal - discount)}</td></tr>` : ''}
-          <tr><td colspan="${span}">Tax (${esc(inv.taxPct)}%)</td><td class="num">${idr(inv.tax)}</td></tr>
-          <tr><th colspan="${span}">Total</th><th class="num">${idr(inv.total)}</th></tr>
-        </tfoot>
-      </table>
-      ${inv.notes ? `<p class="pre"><small>${esc(inv.notes)}</small></p>` : ''}
-      <footer><small>${inv.sentAt ? 'Sent ' + esc(inv.sentAt) : 'Not sent'}${inv.lastSentAt && inv.lastSentAt !== inv.sentAt ? ' · last re-sent ' + esc(inv.lastSentAt) : ''}</small></footer>
-    </article>`;
+  const actions = [
+    s === 'Draft' && `<button class="btn" onclick="showForm('${n}')">${ic('edit')}Edit</button>`,
+    `<button class="btn" onclick="doPdf('${n}')">${ic('down')}PDF</button>`,
+    open && `<button class="btn primary" onclick="doSend('${n}', ${s === 'Sent'})">${ic('send')}${s === 'Draft' ? 'Send invoice' : 'Re-send'}</button>`,
+  ].filter(Boolean).join('');
+
+  const payment = open
+    ? `<section class="pay"><h2>Record payment</h2>
+        <label class="f">Paid on <input type="date" id="paidDate" value="${esc(state.boot.today)}"></label>
+        <button class="btn" onclick="doAction('markPaid', '${n}', paidDate.value)">${ic('check')}Mark as paid</button></section>`
+    : s === 'Paid'
+      ? `<section><h2>Payment</h2><dl><dt>Paid on</dt><dd>${fmtDate(inv.paidDate)}</dd></dl>
+          <button class="btn ghost sm" style="margin:10px 0 0 -10px" onclick="doAction('markUnpaid', '${n}')">${ic('undo')}Mark unpaid</button></section>`
+      : '';
+
+  view(`
+    <button class="back" onclick="showList()">${ic('back')}Invoices</button>
+    <div class="dethead">
+      <div>
+        <div class="t"><h1 class="tnum">${n}</h1>${badge(inv.displayStatus)}</div>
+        <p class="meta">${esc(inv.customerName)} · <b>${idr(inv.total)}</b> ${dueLine}</p>
+      </div>
+      <div class="actions">${actions}</div>
+    </div>
+    <div class="detgrid">
+      <article class="doc" aria-label="Invoice preview">
+        <div class="parties">
+          <div><div class="lbl">Billed to</div><strong>${esc(inv.customerName)}</strong>
+            <div class="pre muted">${esc(inv.customerAddress)}</div><div class="muted">${esc(inv.customerEmail)}</div></div>
+          <div><div class="lbl">Dates</div><div>Issued ${fmtDate(inv.issueDate)}</div><div>Due ${fmtDate(inv.dueDate)}</div></div>
+        </div>
+        <div class="linewrap"><table class="items">
+          <thead><tr><th>Description</th><th class="num hide-sm">Qty</th><th class="num hide-sm">Unit price</th>${hasLineDisc ? '<th class="num hide-sm">Disc</th>' : ''}<th class="num">Amount</th></tr></thead>
+          <tbody>${items.map((it) => `<tr><td>${esc(it.description)}<span class="sub only-sm">${esc(it.qty)} × ${idr(it.unitPrice)}${Number(it.discountPct) ? ' · −' + esc(Number(it.discountPct)) + '%' : ''}</span></td><td class="num hide-sm">${esc(it.qty)}</td><td class="num hide-sm">${idr(it.unitPrice)}</td>${hasLineDisc ? `<td class="num hide-sm">${Number(it.discountPct) ? esc(Number(it.discountPct)) + '%' : '—'}</td>` : ''}<td class="num">${idr(it.amount)}</td></tr>`).join('')}</tbody>
+        </table></div>
+        <table class="totals">
+          <tr><td class="muted">Subtotal</td><td class="num">${idr(inv.subtotal)}</td></tr>
+          ${discount > 0 ? `<tr><td class="muted">Discount</td><td class="num">−${idr(discount)}</td></tr>
+          <tr><td class="muted">Taxable amount</td><td class="num">${idr(inv.subtotal - discount)}</td></tr>` : ''}
+          <tr><td class="muted">Tax (${esc(inv.taxPct)}%)</td><td class="num">${idr(inv.tax)}</td></tr>
+          <tr class="due"><td>Total</td><td class="num">${idr(inv.total)}</td></tr>
+        </table>
+        ${inv.notes ? `<div class="notes"><div class="lbl">Notes</div><p class="pre">${esc(inv.notes)}</p></div>` : ''}
+      </article>
+      <aside class="facts">
+        <section><h2>Activity</h2>${timeline(inv)}</section>
+        ${payment}
+        ${open ? `<section><button class="btn danger sm" onclick="doVoid('${n}')">${ic('ban')}Void invoice</button></section>` : ''}
+      </aside>
+    </div>`);
+}
+
+function timeline(inv) {
+  const step = (cls, title, when) => `<li class="${cls}"><b>${title}</b>${when ? `<span>${esc(when)}</span>` : ''}</li>`;
+  const out = [step('', 'Draft created', fmtStamp(inv.createdAt))];
+  if (inv.sentAt) out.push(step('', 'Sent to ' + esc(inv.customerEmail || 'customer'), fmtStamp(inv.sentAt)));
+  if (inv.lastSentAt && inv.lastSentAt !== inv.sentAt) out.push(step('', 'Re-sent', fmtStamp(inv.lastSentAt)));
+  if (inv.status === 'Paid') out.push(step('ok', 'Payment recorded', 'paid ' + fmtDate(inv.paidDate)));
+  else if (inv.status === 'Void') out.push(step('', 'Voided', ''));
+  else if (inv.displayStatus === 'Overdue') out.push(step('late', 'Payment overdue', 'was due ' + fmtDate(inv.dueDate)));
+  else out.push(step('todo', inv.sentAt ? 'Awaiting payment' : 'Not sent yet', 'due ' + fmtDate(inv.dueDate)));
+  return `<ol class="timeline">${out.join('')}</ol>`;
 }
 
 async function doPdf(number) {
   const url = await run('generatePdf', number);
   window.open(url, '_blank');
-  flash('PDF generated');
+  flash('PDF saved to Drive');
 }
 
 async function doSend(number, resend) {
   if (!confirm(`${resend ? 'Re-send' : 'Send'} ${number} by email?`)) return;
   await run('sendInvoice', number);
+  state.invoices = null;
   flash('Email sent');
   showDetail(number);
 }
@@ -329,12 +723,21 @@ async function doVoid(number) {
 
 async function doAction(fn, number, ...args) {
   await run(fn, number, ...args);
+  state.invoices = null;
   showDetail(number);
 }
 
 // ---------- boot ----------
 
-run('getBootstrap').then((b) => { state.boot = b; showList(); });
+run('getBootstrap').then((b) => {
+  state.boot = b;
+  if (b.companyName) {
+    document.getElementById('company').textContent = b.companyName;
+    document.getElementById('mark').textContent = b.companyName.trim().slice(0, 2).toUpperCase();
+  }
+  document.getElementById('sheetLink').href = b.spreadsheetUrl;
+  showList();
+});
 </script>
 </body>
 </html>

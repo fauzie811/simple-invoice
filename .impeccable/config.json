@@ -8,6 +8,12 @@
         "value": "arial",
         "createdAt": "2026-11-30T14:42:34.169Z",
         "reason": "Claude decided: Apps Script HTML->PDF conversion (Utilities.newBlob(html).getAs('application/pdf')) cannot load web fonts; Pdf.html needs a standard system font"
+      },
+      {
+        "rule": "overused-font",
+        "value": "helvetica",
+        "createdAt": "2026-12-28T03:29:09.000Z",
+        "reason": "Claude decided: Pdf.html is rendered by Apps Script's HTML->PDF converter, which cannot load web fonts; Helvetica/Arial are the only reliable faces"
       }
     ]
   }
