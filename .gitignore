@@ -1,2 +1,7 @@
 .impeccable/hook.cache.json
 .DS_Store
+
+# Impeccable scratch: previews, screenshots, decision pages
+.impeccable/mocks/
+.impeccable/questions/
+.impeccable/review/
